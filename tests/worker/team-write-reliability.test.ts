@@ -25,6 +25,30 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); return reset(); });
 
 describe("team write recovery with real D1", () => {
+  it("preserves the stored create fingerprint across upgrades", async () => {
+    const original = {
+      ...input, locationId: "-4SWWa9JWDhvNeqQU8_0d", startAt: "2099-05-10T09:00:00+08:00",
+      endAt: "2099-05-10T03:00:00Z", requirements: ["A", "B"], tagIds: ["tag-weekend", "tag-hiking"],
+    };
+    const created = await request("", "POST", original);
+    expect(created.status).toBe(201);
+    const { team } = await created.json<{ team: { id: string } }>();
+    // Stored by the pre-refactor implementation at c08b8094 for this request.
+    expect(await env.DB.prepare("SELECT fingerprint FROM team_create_requests WHERE team_id=?")
+      .bind(team.id).first("fingerprint")).toBe("a2f0681f7492fdb2486feb516d8610b3e89607f46bd411f73460bc0bd988ccf8");
+    expect(await env.DB.prepare("SELECT start_at, end_at, description, meeting_point, requirements FROM teams WHERE id=?")
+      .bind(team.id).first()).toEqual({ start_at: Date.parse(original.startAt), end_at: Date.parse(original.endAt),
+      description: null, meeting_point: null, requirements: JSON.stringify(original.requirements) });
+
+    const equivalent = { ...original, startAt: "2099-05-10T01:00:00Z", description: null,
+      meetingPoint: null, tagIds: [...original.tagIds].reverse() };
+    const replay = await request("", "POST", equivalent);
+    expect(replay.status).toBe(201);
+    expect((await replay.json<{ team: { id: string } }>()).team.id).toBe(team.id);
+    for (const change of [{ description: "" }, { meetingPoint: "" }, { requirements: ["B", "A"] }]) {
+      expect((await request("", "POST", { ...equivalent, ...change })).status).toBe(409);
+    }
+  });
   it("replays concurrent creation as the same team and rejects changed input", async () => {
     const responses = await Promise.all([request("", "POST", input), request("", "POST", input)]);
     expect(responses.map(r => r.status)).toEqual([201, 201]);
