@@ -1,4 +1,4 @@
-import { readTeamCreateRequest, teamCreateFingerprint } from "../../lib/team-create-request";
+import { readTeamCreateRequest, teamCreateFingerprint, teamCreateValues } from "../../lib/team-create-request";
 import { d1Changes } from "../../lib/d1-result";
 import { teamCookieSecurity } from "./contracts";
 import { teamSessionMiddleware } from "./session-middleware";
@@ -124,7 +124,8 @@ mutations.openapi(
       const parsed = c.req.valid("json");
 
       const db = createDb(c.env.DB);
-      const fingerprint = await teamCreateFingerprint(parsed);
+      const data = teamCreateValues(parsed);
+      const fingerprint = await teamCreateFingerprint(data);
       const prior = await readTeamCreateRequest(c.env.DB, session.user.id, parsed.requestId);
       if (prior) {
         if (prior.fingerprint !== fingerprint) return c.json(APIErrors.conflict("创建请求内容已变化，请先核对原队伍"), 409);
@@ -141,7 +142,7 @@ mutations.openapi(
       if (!parseUserExtra(user.extra).wechat) {
         return c.json(APIErrors.badRequest("请先填写微信号才能创建队伍"), 400);
       }
-      if (!(await validateTagIds(db, parsed.tagIds))) {
+      if (!(await validateTagIds(db, data.tagIds))) {
         return c.json(
           APIErrors.validationError("tagIds 包含不存在的标签"),
           422,
@@ -150,7 +151,6 @@ mutations.openapi(
 
       const teamId = generateId();
       const now = Date.now();
-      const data = parsed;
       const createTeam = c.env.DB.prepare(
         `
       INSERT INTO teams (
@@ -171,13 +171,13 @@ mutations.openapi(
         session.user.id,
         data.activityType,
         data.title,
-        data.description ?? null,
-        Date.parse(data.startAt),
-        Date.parse(data.endAt),
+        data.description,
+        data.startAt,
+        data.endAt,
         data.maxParticipants,
         JSON.stringify(data.requirements),
         data.recruitmentStatus,
-        data.meetingPoint ?? null,
+        data.meetingPoint,
         now,
         now,
         data.locationId,
