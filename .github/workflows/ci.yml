@@ -129,6 +129,9 @@ jobs:
       - name: pnpm worker:types
         run: pnpm worker:types
 
+      - name: Check local Markdown links and anchors
+        run: node scripts/check-doc-links.mjs
+
   unit:
     needs: changes
     if: needs.changes.outputs.run-tests == 'true'

@@ -271,6 +271,17 @@ test("documentation classification is complete and conservative", async () => {
       files: [{ filename: "docs/guide.md" }, { filename: "pnpm-lock.yaml" }],
       full: true,
     },
+    {
+      files: [
+        { filename: "docs/guide.md" },
+        {
+          filename: "scripts/init.mjs",
+          previous_filename: "scripts/init-worktree.mjs",
+          status: "renamed",
+        },
+      ],
+      full: true,
+    },
     ...["AGENTS.md", "LESSONS.md"].map((filename) => ({
       files: [{ filename }],
       full: false,
@@ -382,7 +393,7 @@ test("only superseded PR runs are cancelled and independent jobs stay parallel",
   }
 });
 
-test("documentation job needs no app dependencies and is required only on the fast path", async () => {
+test("both CI paths scan the repository links once, without app dependencies on the fast path", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/ci.yml", import.meta.url),
     "utf8",
@@ -393,7 +404,20 @@ test("documentation job needs no app dependencies and is required only on the fa
     docs,
     /needs: changes\n {4}if: needs.changes.outputs.run-tests == 'false'/u,
   );
-  assert.match(docs, /run: node scripts\/check-doc-links\.mjs/u);
+  const checks = workflow.split("\n  checks:\n")[1]?.split(/\n {2}[a-z]+:/u)[0];
+  assert.ok(checks, "missing application checks job");
+  const scan = /^ {8}run: node scripts\/check-doc-links\.mjs$/gmu;
+  assert.equal([...docs.matchAll(scan)].length, 1, "fast path must scan once");
+  assert.equal(
+    [...checks.matchAll(scan)].length,
+    1,
+    "full path must scan once",
+  );
+  assert.equal(
+    [...workflow.matchAll(scan)].length,
+    2,
+    "only one job on each path scans",
+  );
   assert.doesNotMatch(docs, /pnpm|npm install|cache:|wrangler|playwright/u);
   assert.match(workflow, /DOCS: \$\{\{ needs.docs.result \}\}/u);
 });
@@ -447,6 +471,41 @@ test("link checker fails for removed targets, renames and removed heading anchor
   assert.match(result.stderr, /README\.md:2:.*docs\/参考\.md/u);
   assert.match(result.stderr, /README\.md:4:.*docs\/file with spaces\.md/u);
   assert.match(result.stderr, /README\.md:6:.*docs\/参考\.md/u);
+});
+
+test("a source rename breaks existing documentation within the full checks job", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "gomate-source-link-"));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+  const workflow = await readFile(
+    new URL("../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  const checks = workflow.split("\n  checks:\n")[1]?.split(/\n {2}[a-z]+:/u)[0];
+  const scriptPath = /^ {8}run: node (scripts\/check-doc-links\.mjs)$/mu.exec(
+    checks,
+  )?.[1];
+  assert.ok(scriptPath, "the full job must run the link checker");
+  const script = fileURLToPath(new URL(`../${scriptPath}`, import.meta.url));
+  const run = () =>
+    spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+  git("init", "--quiet");
+  await mkdir(join(cwd, "scripts"));
+  await mkdir(join(cwd, "docs"));
+  await writeFile(join(cwd, "scripts", "init-worktree.mjs"), "");
+  await writeFile(
+    join(cwd, "docs", "local-dev.md"),
+    "[Initialize](../scripts/init-worktree.mjs)\n",
+  );
+  git("add", ".");
+  assert.equal(run().status, 0);
+  git("mv", "scripts/init-worktree.mjs", "scripts/init.mjs");
+  const broken = run();
+  assert.equal(broken.status, 1);
+  assert.match(
+    broken.stderr,
+    /docs\/local-dev\.md:1:.*scripts\/init-worktree\.mjs/u,
+  );
 });
 
 test("link checker follows repository-root and HTML anchors without inspecting Markdown examples", async (t) => {

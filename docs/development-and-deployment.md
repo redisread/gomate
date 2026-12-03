@@ -60,7 +60,7 @@ CI 模式使用 `pnpm test:e2e:ci`；交互式调试使用 `pnpm exec playwright
 
 以 [PR 工作流](../.github/workflows/ci.yml)及[分类与聚合回归](../scripts/ci-workflow-policy.test.mjs)为准。纯文档分类必须核对触发事件固定的 base/head 差异及 CI 实际检出的合并树，检查重命名前路径和文件列表完整性。无法完整证明仅涉及文档时执行全量验证，API 失败时阻止通过。每个以 `main` 为目标的 PR 都应产生必需的 `validate` 结论，失败、取消、缺失结果和意外跳过均阻止通过。
 
-纯文档路径包括两份 README 及工作流明确列出的非产品文档。轻量任务使用 Node 检查 Git 已跟踪的 Markdown 中的相对链接与章节锚点，扫描未改动的文档以发现删除或改名后遗留的引用。`validate` 要求该任务成功且应用任务按规则跳过。产品内容、应用、依赖和 CI 改动仍执行全量门禁。本地可运行 `node scripts/check-doc-links.mjs`。
+纯文档路径包括两份 README 及工作流明确列出的非产品文档。轻量任务使用 Node 检查 Git 已跟踪的 Markdown 中的相对链接与章节锚点，扫描未改动的文档以发现删除或改名后遗留的引用。`validate` 要求该任务成功且应用任务按规则跳过。产品内容、应用、依赖和 CI 改动仍执行全量门禁，由已有的 `checks` 任务执行同一链接检查。本地可运行 `node scripts/check-doc-links.mjs`。
 
 比较 CI 优化同时记录从运行创建到 `validate` 完成的 PR 等待时间、job 排队与执行、总 runner-minutes、首次通过率和缓存命中。重跑使用对应 attempt，依赖就绪前的等待单列。不同版本样本与同版本对照分别统计，保留失败及取消样本。
 
