@@ -6,8 +6,6 @@
 
 使用 [.node-version](../.node-version) 固定的推荐 Node.js 版本和 [package.json](../package.json) `packageManager` 固定的 pnpm 版本。
 
-`pnpm env:check` 与本地构建允许满足 `engines.node` 最低要求的稳定 Node 版本；偏离推荐版本时提示，pnpm 不匹配则失败。CI（`CI=true` / `CI=1`）和 Workers Builds（`WORKERS_CI=1`）要求实际 Node/pnpm 与固定版本完全一致，否则构建失败。可运行 `node scripts/check-toolchain.mjs` 单独执行严格检查，无需应用 secrets。
-
 **1 · 获取代码并安装依赖。**
 
 ```bash
@@ -32,28 +30,17 @@ pnpm env:check
 pnpm dev
 ```
 
-打开 [localhost:5432](http://localhost:5432)。页面、认证与 `/api/*` 共用一个 Worker 和同一个 origin。
+打开启动命令输出的地址。页面、认证与 `/api/*` 共用一个 Worker 和同一个 origin。
 
 多个 checkout 并行开发或端口被占用时，使用 `pnpm dev:wt` 自动选择空闲端口。不同 worktree 默认共享本地 D1/R2 状态；需要隔离时，将 `GOMATE_LOCAL_STATE` 设置为独立的绝对路径。初始化方式和 OAuth 端口要求见[本地开发文档](local-dev-worktrees.md)。
 
 ## 本地开发
 
-| 命令               | 用途                                           |
-| ------------------ | ---------------------------------------------- |
-| `pnpm dev`         | 在 5432 端口启动本地开发                       |
-| `pnpm dev:wt`      | 自动选择空闲端口并启动                         |
-| `pnpm env:check`   | 检查 Node、pnpm、本地 secrets、Wrangler 与端口 |
-| `pnpm lint`        | 执行 ESLint 检查                               |
-| `pnpm type-check`  | 生成 Worker 类型并检查 TypeScript              |
-| `pnpm test`        | 运行前端与共享逻辑单元测试                     |
-| `pnpm test:server` | 运行服务端测试                                 |
-| `pnpm test:ci`     | 执行 CI 使用的应用验证门禁                     |
-| `pnpm build`       | 构建生产 Worker                                |
-| `pnpm test:e2e`    | 使用构建后的本地 Worker 运行 Playwright        |
+常用命令以 [package.json](../package.json) 为准。
 
-**测试职责与精简原则。** 单元/组件测试验证用户可见行为和项目自己的合同，不重复穷举第三方库行为，也不把 CSS 类名当作实际布局证明。浏览器测试负责尺寸、溢出、键盘焦点、触屏和返回恢复；现有 profile 浏览器测试覆盖编辑入口点击尺寸及统计排列。权限、人数并发、失败恢复和真实迁移约束保留在 HTTP/D1/Worker 边界。
+**测试职责与精简原则。** 单元/组件测试验证用户可见行为和项目自己的合同，不重复穷举第三方库行为，也不把 CSS 类名当作实际布局证明。浏览器测试负责尺寸、溢出、键盘焦点、触屏和返回恢复；权限、人数并发、失败恢复和真实迁移约束保留在 HTTP/D1/Worker 边界。
 
-翻译合同测试直接读取已发布 JSON，按共享枚举逐语言核对，缺少英文时不能被中文回退掩盖；一般 key 一致性和空值由 `i18n:validate` 负责。`test:build-guard` 同时运行 Preview alias 与 worktree 配置测试。精简测试需说明删掉的是冗余断言还是不再承诺的行为，不能靠降低断言或增加重试次数处理失败。
+翻译合同测试直接读取已发布 JSON，按共享枚举逐语言核对，缺少英文时不能被中文回退掩盖；一般 key 一致性和空值由 `i18n:validate` 负责。精简测试需说明删掉的是冗余断言还是不再承诺的行为，不能靠降低断言或增加重试次数处理失败。
 
 方法参考：[Testing Library 指导原则](https://testing-library.com/docs/guiding-principles/)、[Playwright 自动重试断言](https://playwright.dev/docs/test-assertions/)；核对日期 2026-10-17。
 
@@ -71,25 +58,9 @@ CI 模式使用 `pnpm test:e2e:ci`；交互式调试使用 `pnpm exec playwright
 
 ### PR CI 执行方式
 
-Worker CI 对目标为 main 的 PR 先分类完整 diff，再并行执行五类门禁，每个命令单独显示耗时。
+以 [PR 工作流](../.github/workflows/ci.yml)及[分类与聚合回归](../scripts/ci-workflow-policy.test.mjs)为准。纯文档分类必须比较触发事件固定的 base/head，核对重命名前路径和文件列表完整性。无法完整证明仅涉及文档时执行全量验证，API 失败时阻止通过。每个以 `main` 为目标的 PR 都应产生必需的 `validate` 结论，失败、取消、缺失结果和意外跳过均阻止通过。
 
-- `checks` 执行生产依赖审计、locale 生成与校验、构建护栏、迁移元数据、lint、TypeScript/Astro 和生成类型一致性校验。
-- `unit` 生成 locale 后执行前端及服务端单元测试。
-- `database` 执行完整的真实 D1 重置与迁移回归。
-- `worker` 生成 locale 后构建 production Worker，执行 Workers 集成测试、bundle dry-run 和体积预算。
-- `e2e` 使用六个 Chromium shard，每个 shard 保持一个 Playwright worker，并独立初始化本地 D1/R2、构建和启动本地应用。文件内测试顺序由现有 Playwright 配置保持。
-
-纯文档 PR 仅允许根目录 README、AGENTS、CLAUDE、CODING_STANDARDS、LESSONS、REVIEW 的 `.md` 文件及 `docs/**/*.md`。分类比较触发事件固定的 base/head SHA，重跑旧运行仍检查原版本。分类同时核对重命名前的路径和 API 文件总数，达到 Compare API 的 300 文件上限、未知路径或不完整列表执行全量检查。API 失败会阻止通过。工作流始终触发，避免必需检查因 workflow 层路径过滤停留在 Pending。
-
-必需检查 `validate` 要求分类成功，代码 PR 的全部 jobs 成功，纯文档 PR 的全部重任务按预期跳过。失败、取消、缺失结果和意外跳过均阻止通过；E2E 的一个 shard 失败时其他 shard 仍完成诊断。`pnpm test:ci` 保留本地完整应用门禁，CI 政策回归检查每个子命令仍出现在工作流中，并执行聚合脚本验证失败状态。
-
-同一 PR 的连续提交使用 `cancel-in-progress` 取消旧运行；非 PR 使用独立 run ID，避免取消 main 提交。Actions 仍仅验证目标为 main 的 PR，main 的受保护发布由 Workers Builds 完成。依赖只使用 setup-node 的 pnpm store 缓存，保留锁文件安装；Playwright 使用匹配版本的预编译镜像。
-
-每个 shard 的 HTML/JSON 报告及失败截图、trace 上传为独立 artifact，保留 7 天。产物只包含本地隔离测试生成的 `e2e-report/` 和 `test-results/`。比较优化效果时同时记录 PR 等待时间、各 job 排队/运行耗时、总 runner-minutes、首次通过率及缓存命中情况。
-
-端到端等待从本次运行的创建时间算到 `validate` 完成，重跑使用对应 attempt 的时间。job 排队从依赖就绪算到启动，上游依赖等待单列；安装、容器、locale、构建及浏览器服务启动计入准备，检查与测试计入执行，报告上传和清理单列。工作流 `updated_at` 可能受后续事件影响，不用于代替完成时间。历史不同版本样本与同应用版本的对照分开统计，同时保留失败和取消记录。
-
-production 构建和 E2E 本地构建使用各自的绑定配置与工作目录。工作流定义见 [ci.yml](../.github/workflows/ci.yml)，原有完整本地入口见 [package.json](../package.json)。
+比较 CI 优化同时记录从运行创建到 `validate` 完成的 PR 等待时间、job 排队与执行、总 runner-minutes、首次通过率和缓存命中。重跑使用对应 attempt，依赖就绪前的等待单列。不同版本样本与同版本对照分别统计，保留失败及取消样本。
 
 <details>
 <summary>本地管理员与故障排查</summary>
@@ -118,53 +89,18 @@ pnpm db:promote-admin --email admin@test.com
 
 ## 部署
 
-目标为 `main` 的 PR 由 GitHub Actions 执行应用验证、Worker bundle 检查和隔离本地 D1 的浏览器测试。已审核 PR 合并到受保护的 `main` 后，Cloudflare Workers Builds 通过 `pnpm deploy:production` 完成生产构建、获准 migration 前缀与部署。完整本地迁移会执行 contract 阶段；生产阶段清单已附兼容版本与观察证据，启用 `0011`；详情见[迁移与发布阶段](database.md#迁移与发布阶段)。
-
-其他分支由 Cloudflare Git 集成运行 `pnpm deploy:preview`，上传同一 Worker 的 Preview version，并生成稳定的分支 alias。Preview 共用生产 D1/R2，通过 `WRITE_MODE=protected` 拒绝业务写入；仅在合法 Preview 域名上允许登录、退出与创建认证 session。`PREVIEW_HOST_SUFFIX` 保留在 production vars 中。
-
-生产写入必须走受保护的 Git/Cloudflare 流程，禁止从本机或临时脚本写入生产 Worker、D1、R2、secret 或 route。具体要求见[生产变更规约](prod-change-policy.md)。
-
-## Cloudflare 运行结构与依据
-
-以下是当前代码配置，不是账号侧资源已经核验的声明。精确依赖版本以 lockfile 为准；当前使用 Astro 7.4、Cloudflare adapter 14.4、React integration 7.1、Hono 4、Zod 4、Drizzle、Better Auth 与 Wrangler 4。
-
-React integration 7 使用 Oxc 处理 JSX 和 Fast Refresh；项目使用 React 19，使用默认 `react()` 配置，未启用可选的 React Compiler，也没有自定义 Babel 转换。升级依据见[官方 React 集成升级说明](https://docs.astro.build/en/guides/integrations-guide/react/#upgrading-the-react-integration-to-v700)（核对于 2026-10-18）。Astro 页面仍使用现有图片 passthrough 服务和手动语言路由；依赖升级不改变同源 API、会话或生产发布边界。
-
-Cloudflare adapter 的 Vite 插件要求同步使用 Wrangler 4.151；直接依赖与 adapter 使用 Vite 8.3 和 Cloudflare Vite 插件 1.64。Wrangler 4.150 起默认上传 source map，项目通过 `upload_source_maps: false` 保留此前行为；兼容日期与资源 bindings 不因工具链升级而变更。
-
-| 能力        | 当前实现与限制                                                           |
-| ----------- | ------------------------------------------------------------------------ |
-| 页面与 API  | 官方 Astro/Hono pipeline，单 Worker、同源 Cookie；开发入口保留 Astro HMR |
-| D1          | 核心数据，条件 SQL 与 batch 保证事务内业务约束；本地状态可隔离           |
-| R2 / Images | 头像和地点媒体，Images 识别/转换；跨 D1/R2 用补偿，不存在分布式事务      |
-| 静态资源    | 构建产物与 Scalar 固定版本浏览器资源同源发布，不由 Worker 动态下载 CDN   |
-| 邮件        | Resend 认证及反馈邮件；外部失败不能由 D1 回滚，反馈不自动重发            |
-| 防滥用      | 独立认证与反馈 Rate Limiting bindings；不是全局强一致计数                |
-| 定时任务    | 每小时关闭超期未成行队伍；尊重 WRITE_MODE                                |
-| 尚未接入    | KV、Queues、外部告警/追踪目标和自动聚合；不得描述成已实现能力            |
-
-平台资料核对日期：2026-10-17。设计采用以下官方语义，并以本地测试验证项目具体行为：
-
-- [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)：多语句失败回滚；仅覆盖数据库操作。
-- [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)：按有序迁移记录推进；项目额外增加受审查阶段清单，避免新代码发布前在线收缩旧 schema。
-- [Workers rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)：版本回退不回退绑定资源的数据，D1/R2 恢复必须单独规划。
-- [Static Assets 配置](https://developers.cloudflare.com/workers/static-assets/binding/)：资源和 Worker 的路由配置必须同时验证；同源资源不意味着管理员文档可以绕过鉴权。
-- [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)：边缘限流用于防滥用，不承担人数、权限或财务精确计数。
-
-每次模块、依赖、架构变动同步复核相关文档；月度巡检记录范围、证据和未解决项。这是维护要求，目前没有因此新增自动定时任务。更多设计约束见[可靠性与性能设计](../CODING_STANDARDS.md#可靠性与性能设计)。
+已审核 PR 合并到受保护的 `main` 后，由 Cloudflare Workers Builds 发布。配置、权限、手动核对步骤及回滚见[生产变更规约](prod-change-policy.md)。
 
 ## 依赖兼容边界
 
-- `pnpm-workspace.yaml` 对已知漏洞使用同主版本的最小覆盖：Undici 7 固定至少 7.30.1、Undici 8 至少 8.12.2，修复 [GHSA-xjj6-f33q-929c](https://github.com/nodejs/undici/security/advisories/GHSA-xjj6-f33q-929c)；受影响的 Zod 4 传递依赖统一到应用已使用的 4.6.7，满足审计要求的 >=4.6.6。覆盖范围仅命中旧版本，上游锁定安全版本后可移除；每次调整必须运行生产依赖审计及应用/Worker 回归。
-
-- 本地推荐与 PR CI 工具链版本统一读取 `.node-version` 和 `package.json#packageManager`。生产构建环境变量由受保护平台配置管理，仓库修改不证明远端变量已同步；依赖保留 Node >=22.23.3 的最低支持范围。
-- TypeScript 使用 6.0.3；截至 2026-10-19，最新 TypeScript 7.0.2 超出 `@astrojs/check@0.9.10` 的 `^5 || ^6` 和 `typescript-eslint@8.71.2` 的 `<6.1` peer 范围。
-- `eslint-plugin-react-hooks` 使用最新版本，明确保留原有 `rules-of-hooks:error` / `exhaustive-deps:warn` 门禁。React Compiler 新增规则不随依赖更新隐式启用；采用 Compiler 前需要单独审查 SSR 初始化、外部状态同步和 ref 生命周期。
-- Astro 模板通过 `pnpm check` 检查；`pnpm type-check` 的 tsc 检查不能替代它。
+- 工具链以 [.node-version](../.node-version)、[package.json](../package.json) 与[精确锁定版本](../pnpm-lock.yaml)为准。生产工具链优先 Node LTS。仓库固定版本的变更不能证明 Workers Builds 环境已同步，核对受保护构建日志。
+- TypeScript 升级同时核对 Astro check 与 typescript-eslint 的 peer 范围，不能强制安装绕过。Astro 模板验证需要 `pnpm check`，不能由 tsc 代替。
+- 对已知漏洞使用 [pnpm overrides](../pnpm-workspace.yaml) 的最小兼容覆盖。上游锁到安全版本后可移除，调整须通过生产依赖审计及应用/Worker 回归。
+- React Compiler 或其额外规则须单独评审。采用前验证 SSR 初始化、外部状态同步和 ref 生命周期。
 
 ## 性能与异步方案选型
 
-这些方案按瓶颈与一致性需求选择，不要求默认引入。当前能力以本文件的[运行结构](#cloudflare-运行结构与依据)及 `wrangler.jsonc` 为准。
+这些方案按瓶颈与一致性需求选择，不要求默认引入。当前能力以[Worker 配置](../wrangler.jsonc) 为准。
 
 | 候选方案          | 适用条件                                       | 设计与验收要点                                                                                                                                                                 |
 | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -1,6 +1,6 @@
 # GoMate 编码规范
 
-本文件维护编码约束与验证要求；任务入口由 [AGENTS.md](AGENTS.md) 按修改范围指向对应章节。架构决策与接口合同保留在现行 `docs/` 文档。
+本文件维护编码约束与验证要求；任务入口由 [AGENTS.md](AGENTS.md) 按修改范围指向对应章节。长期设计决策和操作规约见 `docs/`，接口以共享 schema 和生成的 OpenAPI 为准。
 
 ## 编码原则
 
@@ -11,6 +11,7 @@
 理解身为一名程序员到底意味着什么，编程关涉诸事——尽量减少未来的痛苦，让队友更轻松，做错事情后能够重新振作起来，养成良好的习惯，以及理解工具集。
 
 ### 遵循 《代码整洁之道》 的要求编写代码
+
 - 写优雅和高效的代码。代码逻辑应当直截了当，叫缺陷难以隐藏；尽量减少依赖关系，使之便于维护；依据某种分层战略完善错误处理代码；性能调至最优，省得引诱别人做没规矩的优化，搞出一堆混乱来。整洁的代码只做好一件事。
 - 尽量使用可复用的组件，减少重复的代码
 - 简单代码，依其重要顺序：
@@ -24,7 +25,7 @@
 - 修改前检查 `git status` 和现有实现，保留用户及其他 worktree 的改动。
 - 使用 `package.json` 声明的 Node 版本与 pnpm；lockfile 只由 pnpm 维护。
 - 事实优先级：可执行代码/配置/迁移与测试 → `AGENTS.md` 与本文件 → `docs/` 现行文档 → README。
-- 设计或行为变化在同一 PR 更新对应现行文档；长期架构决策写入其决策/约束段。一次性计划、已完成方案和已上线功能 spec 只从 Git 历史查阅，不留在工作树。
+- 设计或行为变化在同一 PR 更新受影响的决策、验收约束和操作规约。接口目录、依赖版本、默认值及现行行为从代码、配置、生成文档和测试获取。长期架构决策写入其决策或约束段。一次性计划、已完成方案和已上线功能 spec 只从 Git 历史查阅，不留在工作树。
 
 ## 跨端一致性
 
@@ -69,22 +70,26 @@
 - 所有 DDL 只通过 migration；不得手工对生产 D1 执行 DDL。
 - 多语句原子写使用 D1 `batch()` 与条件 DML；不要使用 `db.transaction()` 或裸 `BEGIN`/`COMMIT`。
 - JSON 列在 Drizzle 使用 `mode: "json"`，业务层只传对象/数组，不增加字符串兼容层。
-- 稳定参考数据通过 migration 管理；测试用户和可变 demo 数据不得进入生产迁移。数据库关系、存储决策与迁移职责见[数据库文档](docs/database.md)。
+- 稳定参考数据通过 migration 管理；测试用户和可变 demo 数据不得进入生产迁移。数据库定义见 [schema](src/server/db/schema.ts) 和 [migrations](migrations/)，生产迁移与媒体恢复见[生产变更规约](docs/prod-change-policy.md#4-d1kv-与-r2)。
 - 不得复用已退役资源；新增资源必须经过架构与生产变更评审。
 
 ## 前端与国际化
 
 - 用户可见文案全部走 i18n；namespace 必须保持完整。locale 改动按[验证门禁](#验证门禁)执行。
 - Astro 负责 SSR/页面边界，React island 只承载需要客户端状态的交互；不要把纯展示无理由改成 client component。
-- SSR 调用 API 使用进程内 dispatcher；不得从 Worker 内 self-fetch 生产域名。
+- SSR 调用 API 使用进程内 dispatcher，沿用访问者权限裁剪。含私有资料的 SSR 响应不得进入共享缓存。禁止从 Worker 内 self-fetch 生产域名。
+- 翻译快照按请求隔离，SSR 与 hydration 首帧保持一致。外部 JSON 在消费边界显式声明共享 DTO 或解析为 unknown，不用全局 any 重载替代运行时校验。
 - UI 改动遵循 [设计系统](docs/design-system.md)，并验证键盘、可访问名称、移动端和 reduced-motion。
 
 ## API 与认证
 
 - 新增/修改路由遵循 `src/server/app.ts` 和现有 `routes/` 边界；错误使用统一 API error/envelope，列表使用有界 limit 与 opaque cursor。
 - 权限与跨表不变量必须在最终写语句中复核，不能只依赖先查后写；关键批处理需覆盖竞争与回滚测试。
-- 浏览器认证使用同源受控入口。iOS 经 `docs/native-auth.md` 定义的原生入口获取可撤销 Bearer 会话，原生登录拒绝 Cookie 并保留 origin 与写保护校验。邮箱验证和密码重置 token 经 URL fragment 到受控页面或已关联 App，再以 POST body 提交；不得把 token 放进 path/query、日志或数据库明文。
+- 浏览器认证使用同源受控入口。iOS 经[原生认证入口](src/server/routes/auth/native.ts)获取可撤销 Bearer 会话，原生登录拒绝 Cookie 并保留 origin 与写保护校验。邮箱验证和密码重置 token 经 URL fragment 到受控页面或已关联 App，再以 POST body 提交；不得把 token 放进 path/query、日志或数据库明文。外部平台配置与兼容约束见 [iOS 原生认证](docs/native-auth.md)。
 - 日志事件名必须是稳定的 lowercase snake_case 字面量；禁止记录 body、headers、cookie、token、secret、原始 email/IP、用户资料或 Error message/stack/cause。
+
+- 接口说明直接维护在路由和请求/共享 schema。新增操作须声明 audience，并提供简体中文摘要、权限、分页、状态、幂等与失败处理等适用说明。路径、字段、枚举、错误码和 operationId 保持稳定。用 [OpenAPI 回归](src/server/openapi.test.ts) 验证实际路由、公开与管理员文档隔离。认证与上传等有界读取入口保留先限制请求体、再解析的顺序。
+- 邮件提供商超时代表结果未知。支持幂等重试的入口保留原操作身份，避免自动重发。Resend 的去重有供应商时窗，不能当作永久去重；反馈的 IP 摘要属于边缘防滥用，共享网络可能共用额度，不能充当精确全局计数。
 
 ## 验证门禁
 

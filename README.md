@@ -41,32 +41,21 @@ Browse destinations, interests, and transport information before choosing where 
 
 The interface supports Simplified Chinese and English.
 
-## Tech stack
-
-| Category       | Technologies                 |
-| -------------- | ---------------------------- |
-| Interface      | Astro · React · Tailwind CSS |
-| Services       | Hono · Cloudflare Workers    |
-| Authentication | Better Auth                  |
-| Database       | Cloudflare D1 · Drizzle ORM  |
-| File storage   | Cloudflare R2                |
-| Email          | Resend HTTP API              |
-
 ## Documentation
 
 The technical guides below are currently written in Chinese.
 
-| Guide                                                            | Contents                                                 |
-| ---------------------------------------------------------------- | -------------------------------------------------------- |
-| [Development and deployment](docs/development-and-deployment.md) | Quick start, local commands, testing, and deployment     |
-| [Local development](docs/local-dev-worktrees.md)                 | Worktrees, environment variables, local storage, and E2E |
-| [API](docs/backend-api.md)                                       | Generated API docs, authentication, and contracts        |
-| [Database](docs/database.md)                                     | Data relationships, migrations, and storage constraints  |
-| [Frontend pages](docs/frontend-pages.md)                         | Pages, SSR, and client-side behavior                     |
-| [Design system](docs/design-system.md)                           | Components, visual conventions, and interaction patterns |
-| [Coding standards](CODING_STANDARDS.md)                          | Engineering constraints and validation gates             |
-| [Agent entry point](AGENTS.md)                                   | Which project rules to read for each task                |
-| [Production changes](docs/prod-change-policy.md)                 | Protected releases, resource changes, and rollback       |
+| Guide                                                                              | Contents                                                 |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [Development and deployment](docs/development-and-deployment.md)                   | Quick start, local commands, testing, and deployment     |
+| [Local development](docs/local-dev-worktrees.md)                                   | Worktrees, environment variables, local storage, and E2E |
+| [API reference](https://gomate.live/api/docs) · [Shared contracts](src/contracts/) | Generated OpenAPI and shared schemas                     |
+| [Database schema](src/server/db/schema.ts) · [Migrations](migrations/)             | Data model and ordered migrations                        |
+| [Page source](src/pages/) · [Browser tests](e2e/)                                  | Page entry points and behavior                           |
+| [Design system](docs/design-system.md)                                             | Components, visual conventions, and interaction patterns |
+| [Coding standards](CODING_STANDARDS.md)                                            | Engineering constraints and validation gates             |
+| [Agent entry point](AGENTS.md)                                                     | Which project rules to read for each task                |
+| [Production changes](docs/prod-change-policy.md)                                   | Protected releases, resource changes, and rollback       |
 
 ## Contributing
 
