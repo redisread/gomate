@@ -35,7 +35,7 @@ pnpm dev:wt
 2. 生成 i18n 数据；
 3. 对共享本地 D1 幂等应用全部 pending migration（包含稳定参考数据）。
 
-`pnpm dev:wt` 从 5432 起选择一个空闲端口，只启动一个 Astro/Worker 进程。启动器
+`pnpm dev:wt` 选择一个空闲端口，只启动一个 Astro/Worker 进程。启动器
 为该进程生成 ignored 的临时 Wrangler 配置，同时把 `dev.port` 与 `APP_URL` 写成
 实际端口；进程退出时精确删除该临时文件。
 
@@ -43,11 +43,7 @@ pnpm dev:wt
 
 ## 环境变量
 
-| 变量                     | 默认值                     | 说明                                   |
-| ------------------------ | -------------------------- | -------------------------------------- |
-| `GOMATE_WEB_PORT`        | `5432`                     | 统一 Worker 端口；显式设置时不自动选择 |
-| `GOMATE_LOCAL_STATE`     | `~/.gomate/wrangler-state` | D1/R2 本地持久化目录，建议使用绝对路径 |
-| `GOMATE_DEV_VARS_SOURCE` | 无                         | `.dev.vars` 的复制来源                 |
+默认值与参数见[启动器](../scripts/start-worktree.mjs)及 [Wrangler 配置](../wrangler.jsonc)。
 
 Astro Cloudflare adapter 与数据库脚本使用同一个 `GOMATE_LOCAL_STATE`，因此所有
 worktree 默认共享本地数据。若需要隔离，为该 worktree 指定独立绝对路径。
@@ -68,15 +64,12 @@ D1 binding。随后重新应用完整 migration 链和 seed。执行前停止所
 ## E2E
 
 Workers 集成测试在 `vitest.worker.config.ts` 中关闭 Vitest 5 文件系统模块缓存。
-当前 `@cloudflare/vitest-plugin` 1.4.4 会把 warm modules 合并进单个 WebSocket 消息，
+该插件会把 warm modules 合并进单个 WebSocket 消息，
 较大依赖图可能触及 32 MiB 上限。逐模块读取可避免该问题，代价是重新转换模块。
 升级测试插件时结合 [上游问题 #16349](https://github.com/cloudflare/workers-sdk/issues/16349)
 复核这项设置，验证完整 Workers 套件及 Linux CI。
 
-Playwright 验证首页/健康检查、登录、认证保护、建队、直接加入与退出等核心路径，默认针对同一个 origin：
-
-- 页面：`http://localhost:5432`
-- API：`http://localhost:5432/api`
+浏览器项目和默认地址见 [Playwright 配置](../playwright.config.ts)。
 
 本地运行前先执行 `pnpm db:reset`。CI 使用 `GOMATE_LOCAL_STATE` 指向 runner 临时目录，
 因此 migration、fixture 与浏览器服务共享同一个隔离 D1，且不会访问远程 Cloudflare 资源。

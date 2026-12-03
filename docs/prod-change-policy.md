@@ -31,7 +31,7 @@
 仓库历史 baseline 为 19 张业务表、13 个触发器；`0011` contract 迁移后为 11 张核心表，`0013` expand 后为 13 张应用表，
 生产获准前缀现已包含完整 contract 链。稳定 Region ID `region-cn`、`region-cn-guangdong`、
 `region-cn-shenzhen` 由参考目录管理。实际生产 migration 状态必须从只读 inventory 验证，
-不能由仓库文件推断。阶段区别见[数据库文档](database.md#迁移与发布阶段)。
+不能由仓库文件推断。获准阶段见[迁移发布清单](../migrations/production-phases.json)。
 
 ## 2. 授权边界
 
@@ -104,6 +104,18 @@ Workers Builds 的推荐配置为（仓库升级不代表远程 Build variables 
 - R2 对象删除、批量迁移或 bucket 配置变化必须独立列出 key/prefix 与恢复方式；“部署 Worker”不隐含任何 R2 修改授权。
 - 当前未启用运行时 KV。未来仅按[可靠性与性能设计](../CODING_STANDARDS.md#可靠性与性能设计)评估非敏感、可容忍陈旧的路由元数据副本；新增 KV/Queues 资源仍须满足本文的精确范围授权与受保护发布要求。KV 不得作为 session、权限、计费或精确计数真相，也不得承载共享的用户相关数据。
 
+### 媒体恢复边界
+
+移除头像或永久删除地点成功，表示 D1 引用变更已提交。R2 对象可能仍待物理清理。账号匿名化保留无个人资料的墓碑以维持历史外键。匿名化前登记自有头像的精确对象，引用移除后再核对其余引用及清理资格。对未知 put 或耗尽重试的对象，保留精确记录并经受保护流程核对。等待时间不能证明 put 已停止。历史 URL 的归属或编码有歧义时，先核对规范对象身份及全部引用，再处理清理积压。不能移除引用触发器或永久墓碑来解除冲突。对象已删除时，须独立评估可恢复副本。实现见[恢复 Worker](../src/server/lib/media-recovery.ts)和[引用规则](../src/server/lib/media-reference-sql.ts)。
+
+### 待执行的退役 R2 对象处置
+
+退役功能的代码和 DDL 删除没有执行远程 R2 删除。2026-10-17 控制台盘点发现 `stories/` 下有一个 179 B 的历史对象（2026-07-18），`temp/stories/` 为空。盘点时 v3 的故事表为空，无法由其证明该历史对象归属及恢复副本，因此保留该对象。盘点时共享桶还存在旧 `share/`、`incremental-cache/` 和 `location/`，这些不因目录名称而被认定为可删除。旧代码可确认故事临时对象前缀为 `temp/stories/{userId}/`，正式故事对象为 `stories/{storyId}/`；它们只是盘点候选，不能仅按字符串前缀直接删除。
+
+后续处置需要在受保护流程中先生成只读 inventory：列出精确 key、大小、ETag/版本、创建时间与可恢复副本，记录旧故事记录能够证明的归属；再从保留的用户头像、地点封面/图片及其扩展资料中提取当前引用，与候选集合相减。外部 URL、归属不明对象、仍被核心数据引用的对象均排除并人工核对。批准后的精确清单分批执行，失败可重入并记录结果，不递归删除共享 bucket。
+
+`avatars/`、`locations/`、`temp/avatars/`、`temp/locations/` 和历史 `temp/location-delete-backups/` 属于保留媒体或历史补偿对象，不能纳入故事清理。旧海报的 `share/location`、`share/team`、`share/story` 是缓存身份，不足以证明存在可删 R2 对象；字体也需独立盘点引用，不能把删除海报代码等同于授权删字体。数据恢复与 Worker 回滚分开记录。
+
 ## 5. 回滚与事故处理
 
 1. 生产写路径异常时，优先把同一 Worker 恢复为 `WRITE_MODE=protected`，阻止新的业务写入。
@@ -149,11 +161,7 @@ pnpm worker:size
 pnpm test:e2e:ci
 ```
 
-GitHub PR CI 对代码变更并行执行 `pnpm test:ci` 对应的全部门禁、Worker types/dry-run/size
-及六分片 `pnpm test:e2e:ci`。每个浏览器分片独立初始化 runner 临时 D1，聚合 `validate`
-要求全部预期任务成功。纯文档变更仅执行路径分类与聚合，具体范围及失败处理见
-[PR CI 执行方式](development-and-deployment.md#pr-ci-执行方式)。该流程不持有 Cloudflare
-生产凭据，也不访问远程 D1/R2。
+GitHub PR 的必需检查是 `validate`。分类和聚合规则见[PR CI 执行方式](development-and-deployment.md#pr-ci-执行方式)。浏览器测试使用隔离本地 D1。PR CI 不持有 Cloudflare 生产凭据，也不访问远程 D1/R2。
 本地检查必须记录实际完成的验证和未执行项。检查通过只说明代码具备合并条件，不等于获得生产写入授权。
 
 ### Google OAuth 运行时配置
@@ -165,3 +173,7 @@ Google 项目使用 GoMate 网站客户端，授权回调为 `https://gomate.liv
 ## Preview 与增量迁移的先后关系
 
 Preview 共用生产 D1，且不执行 migration。首次发布包含 `meeting_point` 的 Worker 前，生产可能尚未应用 `0010`，此时 Preview 的队伍读取可能失败；不能据此宣称核心读取已验收。应在受保护 main 发布完成增量迁移后，验证精确 Worker version 的页面与 API；不增加旧字段兜底，也不在 Preview 或本机执行远程迁移。`0011` 已按迁移清单附带的观察与回滚窗口证据启用。恢复代码必须兼容收缩后的 schema，不能回退到依赖退役表的旧版本。
+
+### 队伍写入合同启用后的恢复
+
+Web/后端与 iOS 在隔离环境验证合同后，先通过受保护流程发布后端增量迁移和 Worker，再分发匹配的 iOS。旧 iOS 仍可读取，但缺少创建幂等身份和编辑版本的写入会被拒绝。发布后按精确 Worker version 验证。迁移先行时的旧 Worker 可运行，并不代表其会维护新合同需要的身份和版本。新合同启用后，回退到旧 Worker 前保持写保护，不得恢复其可写状态。未知创建结果先对账，不能以新身份自动重试。

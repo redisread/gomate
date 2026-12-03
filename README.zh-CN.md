@@ -41,32 +41,21 @@
 
 界面仅保留简体中文和英文。
 
-## 技术栈
-
-| 分类 | 技术                         |
-| ---- | ---------------------------- |
-| 界面 | Astro · React · Tailwind CSS |
-| 服务 | Hono · Cloudflare Workers    |
-| 认证 | Better Auth                  |
-| 数据 | Cloudflare D1 · Drizzle ORM  |
-| 文件 | Cloudflare R2                |
-| 邮件 | Resend                       |
-
 ## 项目文档
 
 以下技术文档目前使用中文维护。
 
-| 文档                                             | 内容                               |
-| ------------------------------------------------ | ---------------------------------- |
-| [开发与部署](docs/development-and-deployment.md) | 快速开始、本地命令、测试与部署     |
-| [本地开发](docs/local-dev-worktrees.md)          | worktree、环境变量、本地存储与 E2E |
-| [API](docs/backend-api.md)                       | 接口、认证与响应合同               |
-| [数据库](docs/database.md)                       | 数据关系、migration 与存储约束     |
-| [前端页面](docs/frontend-pages.md)               | 页面、SSR 与客户端行为             |
-| [设计系统](docs/design-system.md)                | 组件、视觉规范与交互模式           |
-| [编码规范](CODING_STANDARDS.md)                  | 工程约束与验证门禁                 |
-| [代理入口](AGENTS.md)                            | 按任务范围查阅项目规则             |
-| [生产变更](docs/prod-change-policy.md)           | 受保护发布、资源变更与回滚         |
+| 文档                                                                       | 内容                               |
+| -------------------------------------------------------------------------- | ---------------------------------- |
+| [开发与部署](docs/development-and-deployment.md)                           | 快速开始、本地命令、测试与部署     |
+| [本地开发](docs/local-dev-worktrees.md)                                    | worktree、环境变量、本地存储与 E2E |
+| [在线 API 文档](https://gomate.live/api/docs) · [共享合同](src/contracts/) | 生成的 OpenAPI 与共享 schema       |
+| [数据库 schema](src/server/db/schema.ts) · [迁移](migrations/)             | 数据模型与有序迁移                 |
+| [页面源码](src/pages/) · [浏览器测试](e2e/)                                | 页面入口与行为                     |
+| [设计系统](docs/design-system.md)                                          | 组件、视觉规范与交互模式           |
+| [编码规范](CODING_STANDARDS.md)                                            | 工程约束与验证门禁                 |
+| [代理入口](AGENTS.md)                                                      | 按任务范围查阅项目规则             |
+| [生产变更](docs/prod-change-policy.md)                                     | 受保护发布、资源变更与回滚         |
 
 ## 参与贡献
 
