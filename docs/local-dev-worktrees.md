@@ -43,7 +43,7 @@ pnpm dev:wt
 
 ## 环境变量
 
-默认值与参数见[启动器](../scripts/start-worktree.mjs)及 [Wrangler 配置](../wrangler.jsonc)。
+初始化参数见[初始化脚本](../scripts/init-worktree.mjs)，启动参数与配置见[启动器](../scripts/start-worktree.mjs)及 [Wrangler 配置](../wrangler.jsonc)。
 
 Astro Cloudflare adapter 与数据库脚本使用同一个 `GOMATE_LOCAL_STATE`，因此所有
 worktree 默认共享本地数据。若需要隔离，为该 worktree 指定独立绝对路径。

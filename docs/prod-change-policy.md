@@ -6,12 +6,8 @@
 
 - 生产域名：`https://gomate.live`
 - Worker 服务：`gomate`（唯一生产 Worker）
-- 生产 Cron：`0 * * * *`（UTC 每小时），由同一 Worker 的 `scheduled` 入口关闭结束满
-  24 小时且未完成/未关闭的队伍，正常运行时关闭延迟小于一小时。`WRITE_MODE` 非 `open`
-  时跳过所有定时写入；恢复开放后下一次扫描补处理积压。配置随受保护的 main 流水线发布，
-  不通过本机或 Dashboard 手工补写。日志事件为 `team_auto_close_completed`（含 count）、
-  `team_auto_close_skipped`、`team_auto_close_failed`；失败抛出供平台记录。
-- 同一 Cron 在关闭队伍后执行登记媒体恢复：每批最多 32 条，R2 删除最多 8 次，protected 模式不读写恢复记录或对象。只处理新流程登记的精确 `avatars/`、`locations/`、`temp/locations/` 对象，不按前缀扫描或清理历史备份；未知 put 或预算耗尽转 blocked，由受保护流程另行核对。媒体回滚必须先 protected 并停止恢复，再确认旧代码与永久 tombstone 的关系；不能恢复允许重新引用已删对象的旧行为。
+- 生产 Cron 表达式以 [Wrangler 配置](../wrangler.jsonc)为准。关闭队伍的条件与日志见 [定时入口](../src/server/scheduled.ts)，媒体批量、领取及重试上限见[登记媒体恢复](../src/server/lib/media-recovery.ts)。`WRITE_MODE` 非 `open` 时跳过所有定时写入，获准恢复开放后由后续扫描补处理积压。Cron 配置经受保护的 main 流水线发布，禁止从本机或 Dashboard 手工补写。
+- 自动媒体恢复仅处理已登记的精确对象，禁止按前缀扫描或清理历史备份。未知 put 或耗尽重试的记录进入 `blocked` 后，由受保护流程另行核对。媒体回滚须先启用 `protected` 并停止恢复，再核对旧代码与永久墓碑的兼容性，防止重新引用已删除的对象。
 - Worker 入口：`src/worker.ts`
 - API：同源 `/api/*`，进程内交给 `src/server/app.ts`
 - D1：binding `DB`，目标数据库 `gomate-db-v3`（生产数据库必须由受保护环境按名称绑定；仓库不携带旧数据库 UUID）
@@ -106,7 +102,7 @@ Workers Builds 的推荐配置为（仓库升级不代表远程 Build variables 
 
 ### 媒体恢复边界
 
-移除头像或永久删除地点成功，表示 D1 引用变更已提交。R2 对象可能仍待物理清理。账号匿名化保留无个人资料的墓碑以维持历史外键。匿名化前登记自有头像的精确对象，引用移除后再核对其余引用及清理资格。对未知 put 或耗尽重试的对象，保留精确记录并经受保护流程核对。等待时间不能证明 put 已停止。历史 URL 的归属或编码有歧义时，先核对规范对象身份及全部引用，再处理清理积压。不能移除引用触发器或永久墓碑来解除冲突。对象已删除时，须独立评估可恢复副本。实现见[恢复 Worker](../src/server/lib/media-recovery.ts)和[引用规则](../src/server/lib/media-reference-sql.ts)。
+移除头像或永久删除地点成功，表示 D1 引用变更已提交。R2 对象可能仍待物理清理。账号匿名化保留无个人资料的墓碑以维持历史外键。匿名化前登记自有头像的精确对象，引用移除后再核对其余引用及清理资格。对未知 put 或耗尽重试的对象，须在受控记录中保留精确对象 key 供受保护流程核对。日志禁止写入对象 key 或 URL。等待时间不能证明 put 已停止。历史 URL 的归属或编码有歧义时，先核对规范对象身份及全部引用，再处理清理积压。不能移除引用触发器或永久墓碑来解除冲突。对象已删除时，须独立评估可恢复副本。实现见[恢复 Worker](../src/server/lib/media-recovery.ts)和[引用规则](../src/server/lib/media-reference-sql.ts)。
 
 ### 待执行的退役 R2 对象处置
 
@@ -161,7 +157,7 @@ pnpm worker:size
 pnpm test:e2e:ci
 ```
 
-GitHub PR 的必需检查是 `validate`。分类和聚合规则见[PR CI 执行方式](development-and-deployment.md#pr-ci-执行方式)。浏览器测试使用隔离本地 D1。PR CI 不持有 Cloudflare 生产凭据，也不访问远程 D1/R2。
+以 `main` 为目标的 GitHub PR 必须通过 `validate`。分类和聚合规则见[PR CI 执行方式](development-and-deployment.md#pr-ci-执行方式)。浏览器测试使用隔离本地 D1。PR CI 不持有 Cloudflare 生产凭据，也不访问远程 D1/R2。
 本地检查必须记录实际完成的验证和未执行项。检查通过只说明代码具备合并条件，不等于获得生产写入授权。
 
 ### Google OAuth 运行时配置

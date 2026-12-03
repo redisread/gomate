@@ -179,7 +179,7 @@ React Router 的优势应准确描述为“有统一数据生命周期的应用�
 
 ## 本轮验证与限制
 
-- 已核对本地 `package.json` 与已安装包：Astro 7.4.0、Cloudflare adapter 14.4.0、React integration 7.1.0、React 19.3.1。它们是项目现状，不表示全部为公开最新版本。
+- 调研时核对了 Astro、Cloudflare adapter、React integration 与 React 的实际安装。依赖声明见[研究基准的 package.json](https://github.com/redisread/gomate/blob/c8b41122ba319485b0b8283a176e4ed8dc08ab21/package.json)。
 - 已检查页面/组件计数、两类详情到 API 的调用链、列表初始数据、生产与开发入口、认证 memo、i18n、数据库工厂及相关构建配置。
 - 已查阅文内官方来源，并对生产公开详情做少量匿名 GET；无账号登录、业务写入、资源变更或部署。另一次不存在 ID 的探测收到 HTTP 403，未能验证业务 404 路径，不能据此宣称存在 soft-404 或鉴权缺陷。
 - 本轮只新增研究文档，没有修改运行时代码或删除历史补丁。未重跑构建、全套测试或浏览器性能测试；已有 `dist` 和历史文档的 bundle/测试数字没有作为当前实测。
