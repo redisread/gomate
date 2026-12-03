@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 test("runs the required validation job only for pull requests targeting main", async () => {
@@ -88,7 +92,7 @@ test("parallel jobs preserve every application gate and all E2E shards", async (
   }
   assert.match(
     workflow,
-    /needs: \[changes, checks, unit, database, worker, e2e\]/u,
+    /needs: \[changes, docs, checks, unit, database, worker, e2e\]/u,
   );
   assert.match(workflow, /fail-fast: false/u);
   assert.match(workflow, /shard: \[1, 2, 3, 4, 5, 6\]/u);
@@ -101,7 +105,6 @@ test("parallel jobs preserve every application gate and all E2E shards", async (
 });
 
 test("required aggregate rejects failed, cancelled, skipped and missing jobs", async () => {
-  const { spawnSync } = await import("node:child_process");
   const workflow = await readFile(
     new URL("../.github/workflows/ci.yml", import.meta.url),
     "utf8",
@@ -116,6 +119,7 @@ test("required aggregate rejects failed, cancelled, skipped and missing jobs", a
   const jobs = ["CHECKS", "UNIT", "DATABASE", "WORKER", "E2E"];
   const success = {
     CHANGES: "success",
+    DOCS: "skipped",
     RUN_TESTS: "true",
     ...Object.fromEntries(jobs.map((job) => [job, "success"])),
   };
@@ -123,6 +127,14 @@ test("required aggregate rejects failed, cancelled, skipped and missing jobs", a
     spawnSync("sh", ["-eu", "-c", script], { env: success }).status,
     0,
   );
+  for (const result of ["success", "failure", "cancelled", ""]) {
+    assert.notEqual(
+      spawnSync("sh", ["-eu", "-c", script], {
+        env: { ...success, DOCS: result },
+      }).status,
+      0,
+    );
+  }
   for (const job of jobs) {
     assert.ok(
       aggregate.includes(
@@ -148,12 +160,22 @@ test("documentation classification is complete and conservative", async () => {
   );
   const script = workflow
     .split("script: |\n")[1]
-    ?.split("\n  checks:")[0]
+    ?.split(/\n {2}[a-z]+:/u)[0]
     .split("\n")
     .map((line) => line.replace(/^ {12}/u, ""))
     .join("\n");
   assert.ok(script, "classification must run before jobs");
-  const classify = async (files, count = files.length) => {
+  const compareFiles = (files) =>
+    files.map((file) => ({ status: "modified", ...file }));
+  const classify = async (
+    files,
+    {
+      count = files.length,
+      error,
+      mergedFiles = files,
+      parents = ["event-base", "event-head"],
+    } = {},
+  ) => {
     let output;
     const AsyncFunction = Object.getPrototypeOf(
       async function () {},
@@ -161,17 +183,27 @@ test("documentation classification is complete and conservative", async () => {
     await new AsyncFunction("github", "context", "core", script)(
       {
         rest: {
+          git: {
+            getCommit: async ({ commit_sha }) => {
+              assert.equal(commit_sha, "event-merge");
+              return { data: { parents: parents.map((sha) => ({ sha })) } };
+            },
+          },
           repos: {
             compareCommitsWithBasehead: async ({ basehead, per_page }) => {
-              assert.equal(basehead, "event-base...event-head");
               assert.equal(per_page, 1);
-              return { data: { files } };
+              if (error) throw error;
+              if (basehead === "event-base...event-head")
+                return { data: { files: compareFiles(files) } };
+              assert.equal(basehead, "event-base...event-merge");
+              return { data: { files: compareFiles(mergedFiles) } };
             },
           },
         },
       },
       {
         repo: {},
+        sha: "event-merge",
         payload: {
           pull_request: {
             number: 1,
@@ -190,46 +222,106 @@ test("documentation classification is complete and conservative", async () => {
     );
     return output;
   };
-  for (const filename of [
-    "README.md",
-    "docs/database.md",
-    "docs/nested/guide.md",
-    "AGENTS.md",
-    "LESSONS.md",
-  ]) {
-    assert.equal(await classify([{ filename }]), "false", filename);
-  }
-  for (const filename of [
-    "src/page.md",
-    "docs/schema.json",
-    "pnpm-lock.yaml",
-    ".github/workflows/ci.yml",
-    "wrangler.jsonc",
-    "public/locales/en/common.json",
-    "migrations/0001.sql",
-    "unknown",
-    "docs/run.mjs",
-  ]) {
-    assert.equal(await classify([{ filename }]), "true", filename);
-    assert.equal(
-      await classify([
-        { filename: "docs/moved.md", previous_filename: filename },
-      ]),
-      "true",
-    );
+  const cases = [
+    { files: [{ filename: "README.md" }], full: false },
+    { files: [{ filename: "README.zh-CN.md" }], full: false },
+    { files: [{ filename: "GLOSSARY.md" }], full: false },
+    { files: [{ filename: "README.md", status: undefined }], full: true },
+    { files: [{ filename: "README.md", status: "unrecognized" }], full: true },
+    {
+      files: [{ filename: "docs/database.md", status: "removed" }],
+      full: false,
+    },
+    {
+      files: [
+        {
+          filename: "docs/new.md",
+          previous_filename: "docs/nested/guide.md",
+          status: "renamed",
+        },
+      ],
+      full: false,
+    },
+    {
+      files: [
+        {
+          filename: "docs/new.md",
+          previous_filename: "src/content/blog/old.md",
+          status: "renamed",
+        },
+      ],
+      full: true,
+    },
+    { files: [{ filename: "docs/new.md", status: "renamed" }], full: true },
+    {
+      files: [
+        {
+          filename: "src/content/blog/new.md",
+          previous_filename: "docs/old.md",
+          status: "renamed",
+        },
+      ],
+      full: true,
+    },
+    {
+      files: [{ filename: "docs/old.md" }, { filename: "docs/old.md" }],
+      full: true,
+    },
+    {
+      files: [{ filename: "docs/guide.md" }, { filename: "pnpm-lock.yaml" }],
+      full: true,
+    },
+    ...["AGENTS.md", "LESSONS.md"].map((filename) => ({
+      files: [{ filename }],
+      full: false,
+    })),
+    ...[
+      "README.es.md",
+      "src/page.md",
+      "src/content/blog/guide.md",
+      "docs/schema.json",
+      "pnpm-lock.yaml",
+      "package.json",
+      "pnpm-workspace.yaml",
+      ".github/workflows/ci.yml",
+      "scripts/check-doc-links.mjs",
+      "wrangler.jsonc",
+      "public/locales/en/common.json",
+      "migrations/0001.sql",
+      "unknown",
+      "docs/run.mjs",
+    ].map((filename) => ({ files: [{ filename }], full: true })),
+  ];
+  for (const { files, full } of cases) {
+    assert.equal(await classify(files), String(full), JSON.stringify(files));
   }
   assert.equal(await classify([]), "true");
   assert.equal(
     await classify(
-      Array.from({ length: 300 }, () => ({ filename: "README.md" })),
+      Array.from({ length: 300 }, (_, i) => ({ filename: `docs/${i}.md` })),
     ),
     "true",
   );
-  assert.equal(await classify([{ filename: "README.md" }], 3001), "true");
+  const docs = [{ filename: "docs/guide.md" }];
+  assert.equal(await classify(docs, { count: 3001 }), "true");
+  assert.equal(
+    await classify(docs, { parents: ["older-base", "event-head"] }),
+    "true",
+  );
+  assert.equal(
+    await classify(docs, {
+      mergedFiles: [{ filename: "src/content/blog/guide.md" }],
+    }),
+    "true",
+  );
+  assert.equal(await classify(docs, { mergedFiles: [] }), "true");
+  await assert.rejects(
+    classify([], { count: 1, error: new Error("Compare API unavailable") }),
+    /Compare API unavailable/u,
+  );
 });
 
 test("documentation aggregate accepts only intentional skips", async () => {
-  const { spawnSync } = await import("node:child_process");
   const workflow = await readFile(
     new URL("../.github/workflows/ci.yml", import.meta.url),
     "utf8",
@@ -243,6 +335,7 @@ test("documentation aggregate accepts only intentional skips", async () => {
   const jobs = ["CHECKS", "UNIT", "DATABASE", "WORKER", "E2E"];
   const env = {
     CHANGES: "success",
+    DOCS: "success",
     RUN_TESTS: "false",
     ...Object.fromEntries(jobs.map((job) => [job, "skipped"])),
   };
@@ -252,6 +345,8 @@ test("documentation aggregate accepts only intentional skips", async () => {
   assert.equal(run(), 0);
   for (const result of ["failure", "cancelled", "skipped", ""])
     assert.notEqual(run({ CHANGES: result }), 0);
+  for (const result of ["failure", "cancelled", "skipped", ""])
+    assert.notEqual(run({ DOCS: result }), 0);
   for (const result of ["", "invalid"])
     assert.notEqual(run({ RUN_TESTS: result }), 0);
   for (const job of jobs)
@@ -285,4 +380,147 @@ test("only superseded PR runs are cancelled and independent jobs stay parallel",
     assert.equal((block.match(/needs:/gu) ?? []).length, 1);
     assert.match(block, /cache: pnpm/u);
   }
+});
+
+test("documentation job needs no app dependencies and is required only on the fast path", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  const docs = workflow.split("\n  docs:\n")[1]?.split(/\n {2}[a-z]+:/u)[0];
+  assert.ok(docs, "missing documentation job");
+  assert.match(
+    docs,
+    /needs: changes\n {4}if: needs.changes.outputs.run-tests == 'false'/u,
+  );
+  assert.match(docs, /run: node scripts\/check-doc-links\.mjs/u);
+  assert.doesNotMatch(docs, /pnpm|npm install|cache:|wrangler|playwright/u);
+  assert.match(workflow, /DOCS: \$\{\{ needs.docs.result \}\}/u);
+});
+
+test("link checker fails for removed targets, renames and removed heading anchors in surviving Markdown", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "gomate-doc-links-"));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+  const script = fileURLToPath(
+    new URL("./check-doc-links.mjs", import.meta.url),
+  );
+  const run = () =>
+    spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+  git("init", "--quiet");
+  await mkdir(join(cwd, "docs"));
+  await writeFile(
+    join(cwd, "README.md"),
+    [
+      "# Guide",
+      "[介绍](docs/参考.md#快速开始)",
+      "<a href='docs/参考.md#快速开始-1'>Second section</a>",
+      "[extra]: <docs/file with spaces.md#secondary-heading>",
+      "See [extra].",
+      "[multiline](",
+      "  docs/参考.md#快速开始",
+      ")",
+      "[remote](https://example.org/missing)",
+      "`[example](missing.md)`",
+      "```md",
+      "[example](missing.md)",
+      "```",
+    ].join("\n"),
+  );
+  await writeFile(join(cwd, "docs", "参考.md"), "# 快速开始\n\n## 快速开始\n");
+  await writeFile(
+    join(cwd, "docs", "file with spaces.md"),
+    "Secondary heading\n-----------------\n",
+  );
+  git("add", ".");
+  const initial = run();
+  assert.equal(initial.status, 0, initial.stderr);
+  await writeFile(join(cwd, "docs", "参考.md"), "# 快速开始\n");
+  git("add", ".");
+  let result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /README\.md:3:.*快速开始-1/u);
+  git("mv", "docs/参考.md", "docs/新名称.md");
+  git("rm", "-f", "--", "docs/file with spaces.md");
+  result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /README\.md:2:.*docs\/参考\.md/u);
+  assert.match(result.stderr, /README\.md:4:.*docs\/file with spaces\.md/u);
+  assert.match(result.stderr, /README\.md:6:.*docs\/参考\.md/u);
+});
+
+test("link checker follows repository-root and HTML anchors without inspecting Markdown examples", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "gomate-doc-links-"));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+  const script = fileURLToPath(
+    new URL("./check-doc-links.mjs", import.meta.url),
+  );
+  const run = () =>
+    spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+  git("init", "--quiet");
+  const source = [
+    "## The _Guide_",
+    "[Markdown heading](#the-guide)",
+    '<a id = "custom"></a>',
+    "[HTML anchor](#custom)",
+    "See [^example].",
+    "[^example]: This is a footnote.",
+    "",
+    "Example:",
+    "",
+    "    [not rendered](missing.md)",
+    "---",
+    "",
+    "> ```md",
+    "> [not rendered](missing.md)",
+    "> ```",
+    "",
+    "\\[escaped](missing.md)",
+    "",
+    "```html",
+    "<!-- deliberately unclosed inside a code block",
+    "```",
+    "",
+    "<!-- unrelated comment -->",
+    "",
+    "- ```md",
+    "  [list example](missing.md)",
+    "  ```",
+    "",
+    "The syntax for opening a comment is `<!--`.",
+    'Example markup: `<a id="removed"></a>`.',
+  ];
+  await writeFile(join(cwd, "README.md"), source.join("\n"));
+  git("add", ".");
+  const good = run();
+  assert.equal(good.status, 0, good.stderr);
+  source.splice(
+    -1,
+    0,
+    "[root link](/docs/missing.md)",
+    "<a href=docs/missing-html.md>Broken HTML link</a>",
+    "> [reference][guide]",
+    ">",
+    "> [guide]: docs/missing-reference.md",
+  );
+  source.push(
+    "",
+    "[removed anchor](#removed)",
+    "",
+    "- Read this first.",
+    "",
+    "    [missing from list](docs/missing-list.md)",
+  );
+  await writeFile(join(cwd, "README.md"), source.join("\n"));
+  const broken = run();
+  assert.equal(broken.status, 1);
+  for (const name of [
+    "/docs/missing.md",
+    "docs/missing-html.md",
+    "docs/missing-reference.md",
+    "#removed",
+    "docs/missing-list.md",
+  ])
+    assert.ok(broken.stderr.includes(name), name);
 });
