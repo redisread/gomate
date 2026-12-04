@@ -114,6 +114,16 @@
 - 检查方式：运行 `pnpm exec vitest run --config vitest.server.config.ts src/server/proxy-image.test.ts`，并用浏览器验证外链照片海报。
 - 出现记录：1 次；2026-11-09。
 
+## 异步清理改造必须同步 API 成功语义
+
+**规则：** 将对象删除改为引用先提交、后台重试清理时，同步核对 OpenAPI 的成功条件与失败描述；用存储删除失败的回归结果逐句对照公开说明，不能只验证 HTTP 状态和响应 schema。
+
+- 原因：头像删除改为可恢复清理后，公开 description 仍保留“成功清空头像引用并删除对象后返回”，同时又说明清理失败会重试，成功条件自相矛盾。已有故障测试验证了引用清空、对象暂留与后续恢复，但这些行为断言没有核对说明文字，无法拦截这类语义漂移。
+- 证据：[PR #704](https://github.com/redisread/gomate/pull/704) 的合并提交 `9b9074820eda35c020b2a4c7aae1d3fa7467027e` 在 [upload.ts](https://github.com/redisread/gomate/blob/9b9074820eda35c020b2a4c7aae1d3fa7467027e/src/server/routes/upload.ts#L422) 保留上述描述，handler 清空引用后即使清理失败仍返回 200；[media-recovery.test.ts](https://github.com/redisread/gomate/blob/9b9074820eda35c020b2a4c7aae1d3fa7467027e/tests/worker/media-recovery.test.ts#L118) 明确断言 R2 删除失败时响应 200、对象仍存在。[PR #707](https://github.com/redisread/gomate/pull/707) 已将该说明列为待单独修正项；截至 `f33a5845209fec3f3ab1216528f229923b4ebafd` 仍存在。本项为已确认的文档冲突，不是生产数据删除事故证明。
+- 检查方式：对照 `src/server/routes/upload.ts` 的 `deleteAvatarContract`、handler 和 `tests/worker/media-recovery.test.ts` 的存储不可用用例；有匹配构建时执行该 Workers 回归，再核对生成的公开 OpenAPI 描述是否准确区分“引用已移除”和“对象已清理”。修正描述后还需验证公开文档输出，本轮仅记录教训，不修改接口源码。
+- 出现记录：1 次；2026-11-14 随 #704 合并引入；2026-12-04 复盘确认仍未修正，未计为重复发生。
+- 复核记录：1 个日期；2026-12-04，静态对照上述提交、当前 handler、故障测试及 #707 披露，确认冲突与检查缺口。#707、#708、#709 的目标提交 `validate` 均成功；本轮未重跑 Workers 回归，也未读取生产 OpenAPI，CI 成功不能证明说明文字正确。
+
 ## 记录模板
 
 ```markdown
