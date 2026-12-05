@@ -87,20 +87,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Check toolchain
-        run: node scripts/check-toolchain.mjs
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up toolchain and dependencies
+        uses: ./.github/actions/setup-toolchain
 
       - name: pnpm audit --prod --audit-level high
         run: pnpm audit --prod --audit-level high
@@ -141,20 +129,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Check toolchain
-        run: node scripts/check-toolchain.mjs
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up toolchain and dependencies
+        uses: ./.github/actions/setup-toolchain
 
       - name: pnpm i18n:build
         run: pnpm i18n:build
@@ -174,20 +150,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Check toolchain
-        run: node scripts/check-toolchain.mjs
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up toolchain and dependencies
+        uses: ./.github/actions/setup-toolchain
 
       - name: pnpm test:db-reset
         run: pnpm test:db-reset
@@ -201,20 +165,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Check toolchain
-        run: node scripts/check-toolchain.mjs
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up toolchain and dependencies
+        uses: ./.github/actions/setup-toolchain
 
       - name: pnpm i18n:build
         run: pnpm i18n:build
@@ -250,20 +202,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Check toolchain
-        run: node scripts/check-toolchain.mjs
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up toolchain and dependencies
+        uses: ./.github/actions/setup-toolchain
 
       - name: pnpm i18n:build
         run: pnpm i18n:build

@@ -43,6 +43,7 @@ test("labels pull requests from trusted path rules", async () => {
     ["i18n", "public/locales/**"],
     ["tests", "e2e/**"],
     ["actions", ".github/workflows/**"],
+    ["actions", ".github/actions/**"],
     ["dependencies", "pnpm-lock.yaml"],
     ["documentation", "docs/**"],
   ]) {
@@ -52,17 +53,68 @@ test("labels pull requests from trusted path rules", async () => {
   }
 });
 
-test("CI reads toolchain declarations and checks actual versions before install", async () => {
+test("each application job checks out the repository before running the shared setup", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/ci.yml", import.meta.url),
     "utf8",
   );
-  assert.match(workflow, /node-version-file: \.node-version/u);
-  assert.doesNotMatch(workflow, /node-version:|version: 12\.14\.0/u);
-  const checkIndex = workflow.indexOf("run: node scripts/check-toolchain.mjs");
-  assert.ok(
-    checkIndex >= 0 && checkIndex < workflow.indexOf("run: pnpm install"),
+  const setup = "        uses: ./.github/actions/setup-toolchain";
+  const firstSteps = [
+    "",
+    "    steps:",
+    "      - name: Checkout",
+    "        uses: actions/checkout@v7",
+    "",
+    "      - name: Set up toolchain and dependencies",
+    setup,
+    "",
+    "",
+  ].join("\n");
+  for (const job of ["checks", "unit", "database", "worker", "e2e"]) {
+    const block = workflow.split(`\n  ${job}:\n`)[1]?.split(/\n {2}\w+:/u)[0];
+    assert.ok(
+      block?.includes(firstSteps),
+      `${job} must run shared setup immediately after checkout`,
+    );
+    assert.equal(block.split(setup).length - 1, 1, job);
+    assert.doesNotMatch(
+      block,
+      /pnpm\/action-setup|actions\/setup-node|pnpm install/u,
+    );
+  }
+
+  const docs = workflow.split("\n  docs:\n")[1].split("\n  checks:\n")[0];
+  assert.match(docs, /node-version-file: \.node-version/u);
+  assert.doesNotMatch(docs, /setup-toolchain|pnpm|cache:/u);
+});
+
+test("shared setup reads pinned toolchain versions, checks them and installs from the lockfile", async () => {
+  const action = await readFile(
+    new URL("../.github/actions/setup-toolchain/action.yml", import.meta.url),
+    "utf8",
   );
+  assert.match(action, /^runs:\n {2}using: composite\n {2}steps:$/mu);
+  assert.doesNotMatch(
+    action,
+    /node-version:|version:|continue-on-error:|\bif:/u,
+  );
+  const steps = action
+    .split("\n  steps:\n")[1]
+    .trimEnd()
+    .split(/^ {4}- name: .+\n/mu)
+    .slice(1)
+    .map((step) => step.trimEnd());
+  assert.deepEqual(steps, [
+    "      uses: pnpm/action-setup@v6",
+    [
+      "      uses: actions/setup-node@v7",
+      "      with:",
+      "        node-version-file: .node-version",
+      "        cache: pnpm",
+    ].join("\n"),
+    "      shell: sh\n      run: node scripts/check-toolchain.mjs",
+    "      shell: sh\n      run: pnpm install --frozen-lockfile",
+  ]);
 });
 
 test("parallel jobs preserve every application gate and all E2E shards", async () => {
@@ -389,7 +441,6 @@ test("only superseded PR runs are cancelled and independent jobs stay parallel",
       /needs: changes\n {4}if: needs.changes.outputs.run-tests == 'true'/u,
     );
     assert.equal((block.match(/needs:/gu) ?? []).length, 1);
-    assert.match(block, /cache: pnpm/u);
   }
 });
 
