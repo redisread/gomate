@@ -70,7 +70,7 @@ export default tseslint.config(
     rules: { 'custom/no-raw-api-fetch': 'error' },
   },
   {
-    files: ['src/server/**/*.{ts,tsx}', 'src/worker.ts', 'src/middleware.ts', 'src/lib/server-api.ts'],
+    files: ['src/server/**/*.{ts,tsx}', 'src/pages/**/*.ts', 'src/worker.ts', 'src/middleware.ts', 'src/lib/server-api.ts'],
     ignores: ['**/*.test.*', '**/*.d.ts'],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {

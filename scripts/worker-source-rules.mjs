@@ -9,11 +9,10 @@ function signatureResolver(context) {
   return (node) => checker.getResolvedSignature(esTreeNodeToTSNodeMap.get(node))?.declaration;
 }
 
-function literalText(node, interpolation) {
+function eventLiteral(node) {
+  if (node?.type === "TSAsExpression") return eventLiteral(node.expression);
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node?.type !== "TemplateLiteral") return undefined;
-  if (node.expressions.length && interpolation === undefined) return undefined;
-  return node.quasis.map((part) => part.value.cooked).join(interpolation);
+  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0].value.cooked;
 }
 
 export const workerLogEvent = {
@@ -29,7 +28,7 @@ export const workerLogEvent = {
         if (!declaration || declaration.getSourceFile().fileName !== loggerFile) return;
         // createRequestId is also exported by this module. Only logger methods emit events.
         if (!ts.isPropertyAssignment(declaration.parent) && !ts.isMethodDeclaration(declaration)) return;
-        const event = literalText(node.arguments[0]);
+        const event = eventLiteral(node.arguments[0]);
         if (!event || event.length < 3 || event.length > 64 || !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u.test(event)) {
           context.report({ node: node.arguments[0] ?? node, messageId: "event" });
         }
@@ -53,6 +52,34 @@ function sqlViolation(text) {
   }
 }
 
+function expressionViolation(expression, checker) {
+  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression)) {
+    return expressionViolation(expression.expression, checker);
+  }
+  if (ts.isConditionalExpression(expression)) {
+    return expressionViolation(expression.whenTrue, checker) ?? expressionViolation(expression.whenFalse, checker);
+  }
+  if (ts.isTemplateExpression(expression)) {
+    return sqlViolation(expression.head.text + expression.templateSpans.map((span) => `?${span.literal.text}`).join(""));
+  }
+  const type = checker.getTypeAtLocation(expression);
+  if (type.isStringLiteral()) return sqlViolation(type.value);
+}
+
+// Inspect one helper body at the SQL boundary. A nested function has its own returns.
+function helperViolation(call, checker, program) {
+  const declaration = checker.getResolvedSignature(call)?.declaration;
+  if (!declaration?.body) return;
+  const file = declaration.getSourceFile();
+  if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) return;
+  function visit(node) {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node)) return node.expression && expressionViolation(node.expression, checker);
+    return ts.forEachChild(node, visit);
+  }
+  return ts.isBlock(declaration.body) ? visit(declaration.body) : expressionViolation(declaration.body, checker);
+}
+
 function isSqlEntry(declaration) {
   const file = declaration.getSourceFile().fileName;
   const name = declaration.name?.getText();
@@ -74,19 +101,17 @@ export const workerSql = {
   },
   create(context) {
     const declarationOf = signatureResolver(context);
+    const { program, esTreeNodeToTSNodeMap } = context.sourceCode.parserServices;
+    const checker = program.getTypeChecker();
     return {
       "CallExpression, TaggedTemplateExpression"(node) {
         const argument = node.type === "TaggedTemplateExpression" ? node.quasi : node.arguments[0];
         if (!argument) return;
         const declaration = declarationOf(node);
         if (!declaration || !isSqlEntry(declaration)) return;
-        let text = literalText(argument, "?");
-        if (text === undefined) {
-          const type = context.sourceCode.parserServices.getTypeAtLocation(argument);
-          if (!type.isStringLiteral()) return;
-          text = type.value;
-        }
-        const messageId = sqlViolation(text);
+        const expression = esTreeNodeToTSNodeMap.get(argument);
+        const messageId = expressionViolation(expression, checker) ??
+          (ts.isCallExpression(expression) && helperViolation(expression, checker, program));
         if (messageId) context.report({ node: argument, messageId });
       },
     };
