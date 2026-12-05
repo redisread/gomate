@@ -23,7 +23,7 @@
 
 ## 架构与共享合同
 
-- 页面与 API 运行于同一 Worker，开发与生产复用同一 API 实现；入口配置见[本地开发文档](docs/local-dev-worktrees.md)。
+- 页面与 API 运行于同一 Worker，开发与生产复用同一 API 实现；开发与生产入口分别见[开发中间件](src/middleware.ts)和[生产 Worker](src/worker.ts)，E2E 环境见[启动脚本](scripts/start-e2e-server.mjs)。
 - 页面、SSR、认证 Cookie 和 API 同源；浏览器 API 固定使用 `/api/*`，不引入独立 API origin、CORS 或前后端双进程。
 - 跨端公开类型统一放在 `src/contracts/`，使用当前 DTO 与 schema；不新增旧字段、旧响应 envelope、旧分页参数别名或前后端 DTO 兼容副本。
 

@@ -138,6 +138,11 @@ jobs:
       - name: pnpm test
         run: pnpm test
 
+      - name: Verify the rendered team form on both sides of UTC
+        run: |
+          TZ=Asia/Shanghai pnpm exec vitest run --config vitest.config.ts src/__tests__/create-team-contract.test.tsx
+          TZ=America/Los_Angeles pnpm exec vitest run --config vitest.config.ts src/__tests__/create-team-contract.test.tsx
+
       - name: pnpm test:server
         run: pnpm test:server
 
