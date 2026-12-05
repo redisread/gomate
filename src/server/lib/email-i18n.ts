@@ -7,6 +7,7 @@ import { getNestedValue } from "../../i18n/nested-value";
 
 import emailZhCn from "./locales/email.zh-CN.json";
 import emailEn from "./locales/email.en.json";
+import { logger } from "./logger";
 import type { Locale } from "../../contracts/locale";
 
 export type EmailLocale = Locale;
@@ -38,9 +39,7 @@ function interpolate(template: string, vars?: Record<string, string>): string {
  */
 function getTemplateData(locale: EmailLocale): Record<string, unknown> {
   if (!EMAIL_TEMPLATES[locale]) {
-    console.warn(
-      `[Email i18n] Invalid locale "${locale}", falling back to zh-CN`,
-    );
+    logger.warn("email_locale_invalid");
   }
   return EMAIL_TEMPLATES[locale] ?? EMAIL_TEMPLATES["zh-CN"];
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { getEmailField, type EmailLocale } from "./email-i18n";
 import { createRequestId, logger } from "./logger";
 
 afterEach(() => {
@@ -42,6 +43,18 @@ describe("structured Worker logger", () => {
     );
     expect(JSON.stringify(error.mock.calls)).not.toContain("person@example.com");
     expect(JSON.stringify(error.mock.calls)).not.toContain("secret-token");
+  });
+
+  it("falls back to Chinese email copy without logging the invalid locale", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const invalidLocale = "private-input" as EmailLocale;
+    expect(getEmailField(invalidLocale, "welcome", "subject")).toBe(
+      getEmailField("zh-CN", "welcome", "subject"),
+    );
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ level: "warn", event: "email_locale_invalid" }),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(invalidLocale);
   });
 
   it("accepts an explicit request ID without async-local state", async () => {
