@@ -2,23 +2,7 @@
 
 ## 运行模型
 
-开发和生产共用同一套页面与 Hono API。`pnpm dev` 使用 Astro adapter 的默认开发
-入口以保留 HMR，`src/middleware.ts` 会把 `/api/*` 交给同一个 `src/server/app.ts`；
-`pnpm build`（固定 `CLOUDFLARE_ENV=production`）与 Cloudflare Workers Builds 使用
-`src/worker.ts` 的正式 Hono pipeline。浏览器 E2E 单独构建本地配置，并由 Wrangler
-使用与 `db:reset` 相同的持久化 binding 启动生成产物。根配置保留连接的 Worker
-名称 `gomate` 以满足 Workers Builds 校验，但 D1/R2 使用本地名称，生产绑定只存在于显式的
-`production` 环境。这样本地开发和正式部署都
-只有一个应用进程，不维护第二套 API 实现。
-
-同一进程与端口同时提供：
-
-- 页面、静态资源与 Astro SSR；
-- `/api/*` 下的 Hono API；
-- Better Auth 的同源 Cookie；
-- 本地 D1 与 R2 binding。
-
-不再启动独立 API 进程，也不再使用 `PUBLIC_API_URL`、CORS 或 8799 端口。
+从启动器打印的地址打开应用，页面和 API 使用同一端口。开发服务用本地 D1/R2；根配置中的 Worker 名称用于构建校验，并不表示正在连接生产数据。
 
 ## 初始化
 
@@ -29,17 +13,7 @@ pnpm init:worktree --dev-vars-from /absolute/path/to/.dev.vars
 pnpm dev:wt
 ```
 
-也可先把 `.dev.vars.example` 复制为 `.dev.vars`。初始化脚本会：
-
-1. 补齐统一 Worker secret 文件；
-2. 生成 i18n 数据；
-3. 对共享本地 D1 幂等应用全部 pending migration（包含稳定参考数据）。
-
-`pnpm dev:wt` 选择一个空闲端口，只启动一个 Astro/Worker 进程。启动器
-为该进程生成 ignored 的临时 Wrangler 配置，同时把 `dev.port` 与 `APP_URL` 写成
-实际端口；进程退出时精确删除该临时文件。
-
-启动器传入 Astro 的 `--ignore-lock`，让服务保持在前台，避免代理环境自动后台启动后提前删除临时配置。该实例由启动器管理，使用原终端的 Ctrl+C 停止；不使用 `astro dev stop/status/logs` 管理。普通 `pnpm dev` 仍遵循 Astro 自身的后台与锁文件规则，见[CLI 文档](https://docs.astro.build/en/reference/cli-reference/#--ignore-lock)。
+没有现成的本地配置时，从 `.dev.vars.example` 创建 `.dev.vars`。初始化会迁移本地数据库；若要与其他工作树隔离，请先设置下节的状态目录。`dev:wt` 是前台进程，用原终端的 Ctrl+C 停止即可。
 
 ## 环境变量
 

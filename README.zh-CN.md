@@ -54,7 +54,7 @@
 | [页面源码](src/pages/) · [浏览器测试](e2e/)                                | 页面入口与行为                     |
 | [设计系统](docs/design-system.md)                                          | 组件、视觉规范与交互模式           |
 | [编码规范](CODING_STANDARDS.md)                                            | 工程约束与验证门禁                 |
-| [代理入口](AGENTS.md)                                                      | 按任务范围查阅项目规则             |
+| [代理入口](AGENTS.md)                                                      | 代码改动与发布边界             |
 | [生产变更](docs/prod-change-policy.md)                                     | 受保护发布、资源变更与回滚         |
 
 ## 参与贡献

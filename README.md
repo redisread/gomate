@@ -54,7 +54,7 @@ The technical guides below are currently written in Chinese.
 | [Page source](src/pages/) · [Browser tests](e2e/)                                  | Page entry points and behavior                           |
 | [Design system](docs/design-system.md)                                             | Components, visual conventions, and interaction patterns |
 | [Coding standards](CODING_STANDARDS.md)                                            | Engineering constraints and validation gates             |
-| [Agent entry point](AGENTS.md)                                                     | Which project rules to read for each task                |
+| [Agent entry point](AGENTS.md)                                                     | Boundaries for code changes and releases                |
 | [Production changes](docs/prod-change-policy.md)                                   | Protected releases, resource changes, and rollback       |
 
 ## Contributing

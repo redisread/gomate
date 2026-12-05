@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
+import { workerLogEvent, workerSql } from './scripts/worker-source-rules.mjs';
 
 // 禁止 fetch("/api/...") 相对 URL 模式
 // 使用 fetchAPI 替代（自动拼接 API_BASE）
@@ -61,8 +62,26 @@ export default tseslint.config(
     },
   },
   {
-    plugins: { custom: { rules: { 'no-raw-api-fetch': noRawApiFetch } } },
+    plugins: { custom: { rules: {
+      'no-raw-api-fetch': noRawApiFetch,
+      'worker-log-event': workerLogEvent,
+      'worker-sql': workerSql,
+    } } },
     rules: { 'custom/no-raw-api-fetch': 'error' },
+  },
+  {
+    files: ['src/server/**/*.{ts,tsx}', 'src/worker.ts', 'src/middleware.ts', 'src/lib/server-api.ts'],
+    ignores: ['**/*.test.*', '**/*.d.ts'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      'custom/worker-log-event': 'error',
+      'custom/worker-sql': 'error',
+      'no-console': 'error',
+    },
+  },
+  {
+    files: ['src/server/lib/logger.ts'],
+    rules: { 'no-console': 'off' },
   },
   {
     ignores: ['node_modules/', 'dist/', '.astro/', 'src/server/worker-configuration.d.ts'],
