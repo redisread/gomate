@@ -61,7 +61,7 @@ The technical guides below are currently written in Chinese.
 
 Found a bug or have an idea? [Open an issue](https://github.com/redisread/gomate/issues) with the use case, expected behavior, and relevant reproduction steps.
 
-Before making changes, read [AGENTS.md](AGENTS.md) and the applicable [coding standards](CODING_STANDARDS.md). Keep documentation aligned with behavior, run the required checks, and follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
+Before making changes, read [AGENTS.md](AGENTS.md) and the applicable [coding standards](CODING_STANDARDS.md). Keep documentation aligned with behavior and run the required checks.
 
 The Flutter mobile client is archived in [gomate-mobile](https://github.com/redisread/gomate-mobile).
 
