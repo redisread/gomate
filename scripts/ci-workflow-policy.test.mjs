@@ -83,7 +83,8 @@ test("each application job checks out the repository before running the shared s
     );
   }
 
-  const docs = workflow.split("\n  docs:\n")[1].split("\n  checks:\n")[0];
+  const docs = workflow.split("\n  docs:\n")[1]?.split(/\n {2}[\w-]+:/u)[0];
+  assert.ok(docs, "missing documentation job");
   assert.match(docs, /node-version-file: \.node-version/u);
   assert.doesNotMatch(docs, /setup-toolchain|pnpm|cache:/u);
 });
@@ -100,10 +101,8 @@ test("shared setup reads pinned toolchain versions, checks them and installs fro
   );
   const steps = action
     .split("\n  steps:\n")[1]
-    .trimEnd()
-    .split(/^ {4}- name: .+\n/mu)
-    .slice(1)
-    .map((step) => step.trimEnd());
+    .split(/(?=^ {4}- )/mu)
+    .map((step) => step.trimEnd().replace(/^ {4}- name: .+\n/u, ""));
   assert.deepEqual(steps, [
     "      uses: pnpm/action-setup@v6",
     [
