@@ -62,6 +62,8 @@ CI 模式使用 `pnpm test:e2e:ci`；交互式调试使用 `pnpm exec playwright
 
 纯文档路径包括两份 README 及工作流明确列出的非产品文档。轻量任务使用 Node 检查 Git 已跟踪的 Markdown 中的相对链接与章节锚点，扫描未改动的文档以发现删除或改名后遗留的引用。`validate` 要求该任务成功且应用任务按规则跳过。产品内容、应用、依赖和 CI 改动仍执行全量门禁，由已有的 `checks` 任务执行同一链接检查。本地可运行 `node scripts/check-doc-links.mjs`。
 
+全量任务在检出后调用[共享工具链 Action](../.github/actions/setup-toolchain/action.yml)。各任务仍分别安装锁定依赖，E2E 分片在各自的容器和 D1 中运行。
+
 比较 CI 优化同时记录从运行创建到 `validate` 完成的 PR 等待时间、job 排队与执行、总 runner-minutes、首次通过率和缓存命中。重跑使用对应 attempt，依赖就绪前的等待单列。不同版本样本与同版本对照分别统计，保留失败及取消样本。
 
 <details>

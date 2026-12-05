@@ -67,6 +67,7 @@ actions:
   - changed-files:
       - any-glob-to-any-file:
           - ".github/workflows/**"
+          - ".github/actions/**"
           - ".github/labeler.yml"
           - "scripts/ci-workflow-policy.test.mjs"
 

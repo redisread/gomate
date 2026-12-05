@@ -61,7 +61,7 @@
 
 发现问题或有新想法，欢迎[提交 Issue](https://github.com/redisread/gomate/issues)，描述使用场景、预期行为和必要的复现步骤。
 
-修改前请阅读 [AGENTS.md](AGENTS.md) 和适用的[编码规范](CODING_STANDARDS.md)，让文档与行为同步，完成所需验证，并遵循 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)。
+修改前请阅读 [AGENTS.md](AGENTS.md) 和适用的[编码规范](CODING_STANDARDS.md)，让文档与行为同步，并完成所需验证。
 
 Flutter 移动端已归档至 [gomate-mobile](https://github.com/redisread/gomate-mobile)。
 
