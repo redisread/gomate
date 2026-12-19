@@ -17,7 +17,8 @@
 
 ## PR 与合并
 
-- 分支默认使用 `codex/` 前缀；合并前检查 staged diff 中的秘密、生成物和无关文件。
+- 分支统一使用 `agent/<name>/<short-kebab-slug>`（`<name>` 为 agent handle 小写，如 `bob`；`<slug>` 为说明改动内容的英文 kebab-case 短描述），适用于所有 agent 和重构任务，不再使用 `codex/` 前缀。
+- 所有改动统一通过 Stamp 推送分支、创建和更新 PR，经独立审查和授权后通过 Stamp 合并；不要直接向 GitHub 推送分支或自行合并。合并前检查 staged diff 中的秘密、生成物和无关文件。
 - PR 标题与正文默认中文（可保留 `feat:`、`fix:` 等类型前缀），用户指定其他语言时遵从用户。
 - 如实说明验证结果，注明未执行或未通过的适用检查。
 
