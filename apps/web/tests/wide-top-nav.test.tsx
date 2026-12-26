@@ -180,6 +180,61 @@ test("wide top nav: five tabs sit in the top bar, switch pages and keep selected
   expect(app.accessibility("id:nav-me")?.selected).toBe(true);
 });
 
+test("brand entry returns deep routes home on narrow and wide shells", async () => {
+  for (const width of [390, 1280]) {
+    let activityRequests = 0;
+    const app = await launch(
+      "/activities/act-1",
+      shell({
+        "GET */v1/activities/act-1": {
+          status: 200,
+          body: { ...activity(), viewer: null },
+        },
+        "GET */v1/activities?*": () => {
+          activityRequests += 1;
+          return { status: 200, body: { items: [activity()], next_cursor: null } };
+        },
+      }),
+      width,
+      844,
+    );
+    await app.waitFor("id:activity-title");
+
+    const entryID = width < 900 ? "home-entry-narrow" : "home-entry-wide";
+    expect(app.accessibility(`id:${entryID}`)?.role).toBe("button");
+    expect(app.accessibility(`id:${entryID}`)?.name).toBe("返回首页");
+    expect(app.layout(`id:${entryID}`)?.height).toBeGreaterThanOrEqual(44);
+
+    await app.press(`id:${entryID}`);
+    await app.waitFor(width < 900 ? "id:discover-scroll" : "id:discover-split");
+    expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+    const requestsAfterFirstHome = activityRequests;
+
+    // Clicking the brand while already at the clean root is a no-op.
+    await app.press(`id:${entryID}`);
+    expect(activityRequests).toBe(requestsAfterFirstHome);
+  }
+});
+
+test("brand entry clears a selected activity on the Discover root", async () => {
+  const app = await launch(
+    "/",
+    shell({
+      "GET */v1/activities/act-1": {
+        status: 200,
+        body: { ...activity(), viewer: null },
+      },
+    }),
+    1280,
+  );
+  await app.waitFor("id:discover-split");
+  await app.press("id:activity-card-act-1");
+  await app.waitFor("id:activity-title");
+  await app.press("id:home-entry-wide");
+  await app.waitFor("id:discover-guide");
+  expect(app.shows("id:activity-title")).toBe(false);
+});
+
 test("wide top bar stays one row without overflow from 1440 down to 900", async () => {
   for (const width of [1440, 1280, 900]) {
     const app = await launch(
