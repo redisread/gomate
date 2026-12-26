@@ -9,22 +9,16 @@ import {
 } from "../core/activity-form";
 import { activityDateLine, activityTimeRange } from "../core/format";
 import { ACTIVITY_TYPES, EDIT_COPY, PUBLISH_COPY, activityTypeLabel } from "../core/messages";
+import type { ActivityTimeDraft } from "../core/activity-time-picker";
 import type { Route, RouteInput } from "../navigation/routes";
 import type { ActivityDetail, Tag } from "../core/types";
+import { ActivityTimeField } from "./ActivityTimeField";
 
-export interface DraftAccessors {
+export interface DraftAccessors extends ActivityTimeDraft {
   title: () => string;
   setTitle: (value: string) => void;
   locationLabel: () => string;
   locationsError: () => string | null;
-  startDate: () => string;
-  setStartDate: (value: string) => void;
-  startTime: () => string;
-  setStartTime: (value: string) => void;
-  endDate: () => string;
-  setEndDate: (value: string) => void;
-  endTime: () => string;
-  setEndTime: (value: string) => void;
   capacity: () => string;
   setCapacity: (value: string) => void;
   type: () => string;
@@ -52,6 +46,7 @@ export interface PublishScreenProps {
   onSubmit: () => void;
   onBackToForm: () => void;
   now: () => number;
+  narrow: () => boolean;
 }
 
 export interface EditScreenProps {
@@ -75,6 +70,7 @@ export interface EditScreenProps {
   onStepForm: () => void;
   onBackToForm: () => void;
   now: () => number;
+  narrow: () => boolean;
 }
 
 function loginGate(
@@ -117,7 +113,14 @@ function draftTagNames(draft: DraftAccessors, ids: string[]): string {
   return names.length > 0 ? names.join("、") : "未选标签";
 }
 
-function draftFields(draft: DraftAccessors, prefix: "publish" | "edit", keyLocked: boolean) {
+function draftFields(
+  draft: DraftAccessors,
+  prefix: "publish" | "edit",
+  keyLocked: boolean,
+  narrow: () => boolean,
+  now: () => number,
+  timezone: string,
+) {
   return (
     <View class="gap-4">
       <View class="gap-1">
@@ -160,52 +163,25 @@ function draftFields(draft: DraftAccessors, prefix: "publish" | "edit", keyLocke
         </If>
       </View>
 
-      <View class="gap-1">
-        <Text class="text-sm font-semibold text-(--ink-2)">
-          {keyLocked ? EDIT_COPY.lockedScheduleLabel : PUBLISH_COPY.scheduleLabel}
-        </Text>
-        <If when={keyLocked}>
+      <If when={keyLocked}>
+        <View class="gap-1">
+          <Text class="text-sm font-semibold text-(--ink-2)">{EDIT_COPY.lockedScheduleLabel}</Text>
           <View class="min-h-11 justify-center rounded-(--radius-field) border border-border bg-muted px-3 py-2">
             <Text testID={`${prefix}-schedule`} class="text-base text-foreground">
               {draftScheduleText(draft)}
             </Text>
           </View>
-        </If>
-        <If when={!keyLocked}>
-          <View class="flex-row gap-2">
-            <Input
-              testID={`${prefix}-start-date`}
-              value={draft.startDate()}
-              onChange={(e) => draft.setStartDate(e.value)}
-              placeholder={PUBLISH_COPY.startDatePlaceholder}
-              class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-            />
-            <Input
-              testID={`${prefix}-start-time`}
-              value={draft.startTime()}
-              onChange={(e) => draft.setStartTime(e.value)}
-              placeholder={PUBLISH_COPY.startTimePlaceholder}
-              class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-            />
-          </View>
-          <View class="flex-row gap-2">
-            <Input
-              testID={`${prefix}-end-date`}
-              value={draft.endDate()}
-              onChange={(e) => draft.setEndDate(e.value)}
-              placeholder={PUBLISH_COPY.endDatePlaceholder}
-              class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-            />
-            <Input
-              testID={`${prefix}-end-time`}
-              value={draft.endTime()}
-              onChange={(e) => draft.setEndTime(e.value)}
-              placeholder={PUBLISH_COPY.endTimePlaceholder}
-              class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-            />
-          </View>
-        </If>
-      </View>
+        </View>
+      </If>
+      <If when={!keyLocked}>
+        <ActivityTimeField
+          draft={draft}
+          prefix={prefix}
+          narrow={narrow}
+          now={now}
+          timezone={timezone}
+        />
+      </If>
 
       <View class="gap-1">
         <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.capacityLabel}</Text>
@@ -420,7 +396,7 @@ export function PublishScreen(props: PublishScreenProps) {
         >
           {PUBLISH_COPY.formTitle}
         </Text>
-        {draftFields(props.draft, "publish", false)}
+        {draftFields(props.draft, "publish", false, props.narrow, props.now, "Asia/Shanghai")}
         {draftErrorBlock("publish", props.error(), false, () => false)}
         <View class="gap-2">
           <View
@@ -631,7 +607,14 @@ export function EditScreen(props: EditScreenProps) {
             {EDIT_COPY.lockedHint}
           </Text>
         </If>
-        {draftFields(props.draft, "edit", props.keyLocked())}
+        {draftFields(
+          props.draft,
+          "edit",
+          props.keyLocked(),
+          props.narrow,
+          props.now,
+          original?.timezone || "Asia/Shanghai",
+        )}
         {draftErrorBlock("edit", props.error(), true, props.errorReload, props.onReload)}
         <View class="gap-2">
           <View

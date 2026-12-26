@@ -97,6 +97,24 @@ function launch(
 
 type App = Awaited<ReturnType<typeof launch>>;
 
+async function setPublishTime(
+  app: App,
+  input: { date: string; time: string; duration: string },
+): Promise<void> {
+  await app.press("id:publish-time-summary");
+  await app.waitFor("id:publish-time-date-panel");
+  await app.clear("id:publish-start-date");
+  await app.type("id:publish-start-date", input.date);
+  await app.press("id:publish-time-next");
+  await app.waitFor("id:publish-time-time-panel");
+  await app.clear("id:publish-start-time");
+  await app.type("id:publish-start-time", input.time);
+  await app.clear("id:publish-duration-custom");
+  await app.type("id:publish-duration-custom", input.duration);
+  await app.press("id:publish-time-done");
+  await app.waitUntil(() => !app.shows("id:publish-time-dialog"));
+}
+
 async function fillPublishBasics(app: App) {
   await app.type("id:publish-title", "  南头古城巷弄散步  ");
   await app.press("id:publish-location");
@@ -105,12 +123,40 @@ async function fillPublishBasics(app: App) {
   await app.press("id:location-apply");
   await app.waitUntil(() => !app.shows("id:location-dialog"));
   await app.press("id:publish-type-citywalk");
-  await app.type("id:publish-start-date", "2026-12-26");
-  await app.type("id:publish-start-time", "16:30");
-  await app.type("id:publish-end-date", "2026-12-26");
-  await app.type("id:publish-end-time", "18:00");
+  await setPublishTime(app, { date: "2026-12-26", time: "16:30", duration: "90" });
   await app.type("id:publish-capacity", "5");
 }
+
+test("activity time picker keeps edits local until done and previews a cross-day end", async () => {
+  const app = await launch("/activities/new", shell(), { width: 390, height: 844 });
+  await app.waitFor("id:publish-time-summary");
+
+  await app.press("id:publish-time-summary");
+  await app.waitFor("id:publish-time-date-panel");
+  expect(app.accessibility("id:publish-time-dialog")?.role).toBe("dialog");
+  expect(app.shows("id:publish-time-shortcut-today")).toBe(true);
+  expect(app.shows("id:publish-time-shortcut-weekend")).toBe(true);
+  await app.press("id:publish-time-next");
+  await app.waitFor("id:publish-time-time-panel");
+  await app.clear("id:publish-start-time");
+  await app.type("id:publish-start-time", "23:30");
+  expect(app.value("id:publish-start-time")).toBe("23:30");
+  await app.clear("id:publish-duration-custom");
+  await app.type("id:publish-duration-custom", "120");
+  expect(app.texts()).toContain("次日 01:30");
+  await app.press("id:publish-time-back");
+  await app.waitFor("id:publish-time-date-panel");
+  await app.press("id:publish-time-next");
+  await app.waitFor("id:publish-time-time-panel");
+  expect(app.value("id:publish-start-time")).toBe("23:30");
+  expect(app.value("id:publish-duration-custom")).toBe("120");
+  await app.press("id:publish-time-close");
+  await app.waitUntil(() => !app.shows("id:publish-time-dialog"));
+  expect(app.texts()).toContain("选择日期和开始时间");
+
+  await setPublishTime(app, { date: "2026-12-26", time: "23:30", duration: "120" });
+  expect(app.texts()).toContain("12月26日 周六 23:30 · 2小时 · 预计 次日 01:30");
+});
 
 test("publish form validates each field and reviews the arrangement before submitting", async () => {
   const postBodies: unknown[] = [];
@@ -137,7 +183,7 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(app.texts()).toContain("发起活动");
   expect(app.texts()).toContain("活动标题 *");
   expect(app.texts()).toContain("主地点 *");
-  expect(app.texts()).toContain("起止时间 *");
+  expect(app.texts()).toContain("活动时间 *");
   expect(app.texts()).toContain("计划人数（含你自己） *");
   expect(app.texts()).toContain("主要玩法 · 单选");
   expect(app.texts()).toContain("公共标签 · 可多选");
@@ -168,17 +214,13 @@ test("publish form validates each field and reviews the arrangement before submi
   await app.press("id:publish-next");
   await app.waitUntil(() => app.texts().includes("请填写正确的起止时间"));
 
-  await app.type("id:publish-start-date", "2026-12-26");
-  await app.type("id:publish-start-time", "16:30");
-  await app.type("id:publish-end-date", "2026-12-26");
-  await app.type("id:publish-end-time", "16:00");
+  await setPublishTime(app, { date: "2026-12-26", time: "16:30", duration: "0" });
   await app.type("id:publish-capacity", "5");
   await app.press("id:publish-next");
   await app.waitUntil(() => app.texts().includes("结束时间要比开始晚"));
   expect(app.texts()).toContain("检查一下结束时间吧。");
 
-  await app.clear("id:publish-end-time");
-  await app.type("id:publish-end-time", "18:00");
+  await setPublishTime(app, { date: "2026-12-26", time: "16:30", duration: "90" });
   await app.clear("id:publish-capacity");
   await app.type("id:publish-capacity", "1");
   await app.press("id:publish-next");
