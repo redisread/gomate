@@ -4,6 +4,8 @@
 //! selection. iOS reports only the allowed schemes that `UIApplication` says
 //! are installed, then opens the selected application.
 
+#[cfg(target_os = "ios")]
+use dispatch2::DispatchQueue;
 #[cfg(target_os = "android")]
 use nsh::{activity, jni::objects::JValue};
 #[cfg(target_os = "ios")]
@@ -12,6 +14,10 @@ use objc2::MainThreadMarker;
 use objc2_foundation::{NSString, NSURL};
 #[cfg(target_os = "ios")]
 use objc2_ui_kit::UIApplication;
+#[cfg(target_os = "ios")]
+use std::sync::mpsc;
+#[cfg(target_os = "ios")]
+use std::time::Duration;
 
 #[cfg(target_os = "ios")]
 const IOS_PROVIDERS: [(&str, &str); 3] = [
@@ -23,18 +29,18 @@ const IOS_PROVIDERS: [(&str, &str); 3] = [
 pub fn available_maps() -> Result<Vec<String>, String> {
     #[cfg(target_os = "ios")]
     {
-        let marker =
-            MainThreadMarker::new().ok_or("MapLauncher: UIKit requires the main thread")?;
-        let application = UIApplication::sharedApplication(marker);
-        let mut available = Vec::new();
-        for (provider, probe) in IOS_PROVIDERS {
-            let url = NSURL::URLWithString(&NSString::from_str(probe))
-                .ok_or("MapLauncher: invalid map probe URL")?;
-            if application.canOpenURL(&url) {
-                available.push(provider.to_string());
+        return on_main(|marker| {
+            let application = UIApplication::sharedApplication(marker);
+            let mut available = Vec::new();
+            for (provider, probe) in IOS_PROVIDERS {
+                let url = NSURL::URLWithString(&NSString::from_str(probe))
+                    .ok_or("MapLauncher: invalid map probe URL")?;
+                if application.canOpenURL(&url) {
+                    available.push(provider.to_string());
+                }
             }
-        }
-        return Ok(available);
+            Ok(available)
+        });
     }
 
     #[cfg(target_os = "android")]
@@ -58,15 +64,15 @@ pub fn open_map(provider: String, url: String) -> Result<bool, String> {
         if !url.starts_with(expected_prefix) {
             return Err("MapLauncher: URL does not match provider".to_string());
         }
-        let marker =
-            MainThreadMarker::new().ok_or("MapLauncher: UIKit requires the main thread")?;
-        let application = UIApplication::sharedApplication(marker);
-        let url = NSURL::URLWithString(&NSString::from_str(&url))
-            .ok_or("MapLauncher: invalid map URL")?;
-        if !application.canOpenURL(&url) {
-            return Ok(false);
-        }
-        return Ok(application.openURL(&url));
+        return on_main(move |marker| {
+            let application = UIApplication::sharedApplication(marker);
+            let url = NSURL::URLWithString(&NSString::from_str(&url))
+                .ok_or("MapLauncher: invalid map URL")?;
+            if !application.canOpenURL(&url) {
+                return Ok(false);
+            }
+            Ok(application.openURL(&url))
+        });
     }
 
     #[cfg(target_os = "android")]
@@ -85,6 +91,25 @@ pub fn open_map(provider: String, url: String) -> Result<bool, String> {
         let _ = (provider, url);
         Ok(false)
     }
+}
+
+#[cfg(target_os = "ios")]
+fn on_main<T: Send + 'static>(
+    work: impl FnOnce(MainThreadMarker) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    if let Some(marker) = MainThreadMarker::new() {
+        return work(marker);
+    }
+    let (sender, receiver) = mpsc::sync_channel(1);
+    DispatchQueue::main().exec_async(move || {
+        let result = MainThreadMarker::new()
+            .ok_or_else(|| "MapLauncher: UIKit requires the main thread".to_string())
+            .and_then(work);
+        let _ = sender.send(result);
+    });
+    receiver
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "MapLauncher: timed out waiting for the main thread".to_string())?
 }
 
 #[cfg(target_os = "android")]

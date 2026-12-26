@@ -1,5 +1,7 @@
-import { mount, host, View } from "nsh";
+import { mount, host, platform, signal, Text, View } from "nsh";
+import { MapLauncher } from "gomate-native";
 import { PlaceDetail } from "@gomate/app/place-detail";
+import type { MapLauncherHost, NativeMapProvider } from "@gomate/app/places";
 import type { ActivityPublic, LocationPublic } from "@gomate/app/core";
 
 const params = host.params as Record<string, unknown> | undefined;
@@ -18,9 +20,23 @@ const place: LocationPublic = {
   open_activity_count: 0,
 };
 const emptyActivities: ActivityPublic[] = [];
+const nativeProviders = signal("checking");
+void MapLauncher.availableMaps()
+  .then((providers) => nativeProviders.set((providers as readonly NativeMapProvider[]).join(",")))
+  .catch(() => nativeProviders.set("unavailable"));
+const mapLauncher: MapLauncherHost = {
+  os: platform.os === "android" ? "android" : "ios",
+  availableProviders: async () => {
+    const providers = (await MapLauncher.availableMaps()) as readonly NativeMapProvider[];
+    nativeProviders.set(providers.join(","));
+    return providers;
+  },
+  open: (provider, url) => MapLauncher.open(provider, url),
+};
 
 mount(() => (
   <View>
+    <Text testID="native-map-providers">{nativeProviders()}</Text>
     <PlaceDetail
       split={() => false}
       showBack={() => false}
@@ -43,6 +59,7 @@ mount(() => (
       onLoadMoreActivities={() => {}}
       onPressActivity={() => {}}
       effectiveScheme={() => "light"}
+      mapLauncher={mapLauncher}
     />
   </View>
 ));
