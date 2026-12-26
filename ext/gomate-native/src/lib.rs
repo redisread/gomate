@@ -16,6 +16,7 @@ use local_db::{ScanOptions, ScanRecord};
 
 mod album;
 mod local_db;
+mod map;
 
 /// Platform credential store used by GoMate's sign-in flow.
 #[module]
@@ -59,6 +60,24 @@ impl PosterAlbum {
         blocking(move || album::save_image(&data_url, &file_name))
             .await
             .map_err(|err| format!("save-failed: task failed ({err})"))?
+    }
+}
+
+/// Native map discovery and opening. Android returns a system geo chooser,
+/// while iOS exposes only installed and explicitly supported map applications.
+#[module]
+pub struct MapLauncher;
+
+#[module]
+impl MapLauncher {
+    /// Returns installed supported map providers. Android returns the system geo chooser entry.
+    pub async fn available_maps() -> Result<Vec<String>, String> {
+        map::available_maps()
+    }
+
+    /// Opens the selected provider URL and reports whether the platform accepted it.
+    pub async fn open(provider: String, url: String) -> Result<bool, String> {
+        map::open_map(provider, url)
     }
 }
 
@@ -132,6 +151,7 @@ async fn run<T: Send + 'static>(
 fn native(registry: &mut Registry) {
     registry.module::<SecureStore>();
     registry.module::<PosterAlbum>();
+    registry.module::<MapLauncher>();
     registry.module::<LocalDb>();
 }
 

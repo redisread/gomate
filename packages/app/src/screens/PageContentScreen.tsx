@@ -37,6 +37,7 @@ import {
 import { NoticeDetail, NoticesList } from "./NoticesScreen";
 import { PlaceDetail, PlacesList } from "./PlacesScreen";
 import type { Accessor, SignalBox } from "./access";
+import type { MapLauncherHost } from "../places/map-launcher";
 import { screenSnowCap, type SnowDecorationProps } from "./decorations";
 
 type ViewElement = ReturnType<typeof View>;
@@ -195,6 +196,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   >;
   messagesScreenProps: MessagesScreenProps;
   meScreenProps: MeScreenProps;
+  mapLauncher?: MapLauncherHost | null;
   notices: MessagingStore;
   discover: {
     store: DiscoverStore;
@@ -609,6 +611,7 @@ export function pageContent(props: PageContentScreenProps) {
       }}
       onPressActivity={(id) => navigate({ name: "activity", id })}
       effectiveScheme={effectiveScheme}
+      mapLauncher={props.mapLauncher ?? null}
     />
   );
   if (cur.name === "discover") {

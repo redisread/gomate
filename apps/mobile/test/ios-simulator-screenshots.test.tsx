@@ -337,7 +337,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:place-back");
   await app.waitFor("id:place-name");
   await app.waitFor("id:activity-card-act-1");
-  expect(app.texts()).toContain("地点 / 地点介绍");
+  expect(app.texts()).toContain("地点 · 详细介绍");
   expect(app.texts()).toContain("南头古城");
   await capture(app, "05-place-detail.png");
 

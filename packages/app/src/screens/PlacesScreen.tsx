@@ -16,7 +16,16 @@ import {
   type PlaceFilterState,
 } from "../places/place-filters";
 import type { ActivityPublic, LocationPublic, Tag } from "../core/types";
+import { webOrigin } from "../app/api";
 import { placeExternalMapUrl, placeMapUrl } from "../places/place-map";
+import {
+  mapProviderAccessibilityLabel,
+  mapProviderLabel,
+  nativeMapUrl,
+  webMapFallbackUrl,
+  type MapLauncherHost,
+  type NativeMapProvider,
+} from "../places/map-launcher";
 import { PlaceCover } from "../appearance/warm-ui";
 import { ActivityCard } from "./ActivityCard";
 import { discoverTagGroupTone } from "./DiscoverScreen";
@@ -814,6 +823,7 @@ interface PlaceDetailProps {
   onLoadMoreActivities: () => void;
   onPressActivity: (id: string) => void;
   effectiveScheme: () => "light" | "dark";
+  mapLauncher?: MapLauncherHost | null;
 }
 
 export function PlaceDetail(props: PlaceDetailProps) {
@@ -829,7 +839,12 @@ export function PlaceDetail(props: PlaceDetailProps) {
     const current = place();
     return current !== null && current.address !== null && current.address.length > 0;
   };
+  const hasNativeMapLauncher = (): boolean =>
+    props.mapLauncher !== undefined && props.mapLauncher !== null;
   const mapErrorUrl = signal<string | null>(null);
+  const mapChooserOpen = signal(false);
+  const mapProviders = signal<readonly NativeMapProvider[]>([]);
+  const mapActionError = signal<string | null>(null);
   const mapUrl = (): string | null => {
     const current = place();
     return current === null ? null : placeMapUrl(current, undefined, props.effectiveScheme());
@@ -842,9 +857,75 @@ export function PlaceDetail(props: PlaceDetailProps) {
     const current = place();
     return current === null ? null : placeExternalMapUrl(current);
   };
+  function openWebFallback(current: LocationPublic): void {
+    const url = webMapFallbackUrl(current, webOrigin(), props.effectiveScheme());
+    void openUrl(url)
+      .then((result) => {
+        if (!result.opened) mapActionError.set("无法打开地图，请复制地点地址后重试");
+      })
+      .catch(() => mapActionError.set("无法打开地图，请复制地点地址后重试"));
+  }
+  function openNativeMap(current: LocationPublic, provider: NativeMapProvider): void {
+    const launcher = props.mapLauncher;
+    if (launcher === undefined || launcher === null) {
+      openWebFallback(current);
+      return;
+    }
+    const url = nativeMapUrl(provider, current);
+    void launcher
+      .open(provider, url)
+      .then((opened) => {
+        if (!opened) {
+          mapActionError.set("系统地图不可用，已打开网页地图");
+          openWebFallback(current);
+        }
+      })
+      .catch(() => {
+        mapActionError.set("系统地图不可用，已打开网页地图");
+        openWebFallback(current);
+      });
+  }
   function openExternalMap(): void {
-    const url = externalMapUrl();
-    if (url !== null) void openUrl(url);
+    const current = place();
+    if (current === null) return;
+    mapActionError.set(null);
+    const launcher = props.mapLauncher;
+    if (launcher === undefined || launcher === null) {
+      const url = externalMapUrl();
+      if (url === null) {
+        openWebFallback(current);
+        return;
+      }
+      void openUrl(url)
+        .then((result) => {
+          if (!result.opened) openWebFallback(current);
+        })
+        .catch(() => openWebFallback(current));
+      return;
+    }
+    if (launcher.os === "android") {
+      openNativeMap(current, "android");
+      return;
+    }
+    void launcher
+      .availableProviders()
+      .then((providers) => {
+        if (providers.length === 0) {
+          mapActionError.set("没有可用的系统地图，已打开网页地图");
+          openWebFallback(current);
+          return;
+        }
+        if (providers.length === 1) {
+          openNativeMap(current, providers[0]);
+          return;
+        }
+        mapProviders.set(providers);
+        mapChooserOpen.set(true);
+      })
+      .catch(() => {
+        mapActionError.set("没有可用的系统地图，已打开网页地图");
+        openWebFallback(current);
+      });
   }
   function shareButton() {
     return (
@@ -946,12 +1027,12 @@ export function PlaceDetail(props: PlaceDetailProps) {
             {place()?.address ?? ""}
           </Text>
         </If>
-        <If when={mapUrl() !== null}>
+        <If when={mapUrl() !== null || hasNativeMapLauncher()}>
           <View
             testID="place-map-card"
             class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
           >
-            <If when={!mapFailed()}>
+            <If when={mapUrl() !== null && !mapFailed()}>
               <WebView
                 testID="place-map"
                 src={mapUrl() ?? ""}
@@ -961,7 +1042,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
                 onError={() => mapErrorUrl.set(mapUrl())}
               />
             </If>
-            <If when={mapFailed()}>
+            <If when={mapUrl() === null || mapFailed()}>
               <View
                 testID="place-map-fallback"
                 class="h-[240px] items-center justify-center gap-2 bg-(--amber-soft) px-5"
@@ -977,14 +1058,77 @@ export function PlaceDetail(props: PlaceDetailProps) {
               <View
                 testID="place-open-map"
                 role="button"
+                accessibilityLabel={hasNativeMapLauncher() ? "打开系统地图" : "在网页地图中打开"}
                 onPress={openExternalMap}
                 class="min-h-10 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-sm font-bold text-primary-foreground">在地图中打开</Text>
+                <Text class="text-sm font-bold text-primary-foreground">
+                  {hasNativeMapLauncher() ? "打开系统地图" : "在地图中打开"}
+                </Text>
               </View>
             </View>
+            <If when={mapActionError() !== null}>
+              <Text testID="place-map-error" class="px-4 pb-3 text-sm text-(--amber-ink)">
+                {mapActionError() ?? ""}
+              </Text>
+            </If>
           </View>
         </If>
+        <Dialog
+          testID="place-map-chooser"
+          open={mapChooserOpen()}
+          role="dialog"
+          accessibilityLabel="选择地图应用"
+          onOpenChange={(event) => {
+            if (!event.open) mapChooserOpen.set(false);
+          }}
+          class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-5 shadow-panel"
+          backdropClass="bg-(--overlay)"
+        >
+          <View class="gap-1">
+            <Text
+              role="header"
+              accessibilityLevel={1}
+              class="text-lg font-extrabold text-foreground"
+            >
+              选择地图应用
+            </Text>
+            <Text class="text-sm text-muted-foreground">选择已安装的地图打开地点</Text>
+          </View>
+          <View class="gap-2">
+            <Each of={mapProviders()} key={(provider) => provider}>
+              {(entry) => {
+                const provider = entry();
+                return (
+                  <View
+                    testID={`place-map-provider-${provider}`}
+                    role="button"
+                    accessibilityLabel={mapProviderAccessibilityLabel(provider)}
+                    onPress={() => {
+                      mapChooserOpen.set(false);
+                      const current = place();
+                      if (current !== null) openNativeMap(current, provider);
+                    }}
+                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-base font-semibold text-foreground">
+                      {mapProviderLabel(provider)}
+                    </Text>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+          <View
+            testID="place-map-chooser-cancel"
+            role="button"
+            accessibilityLabel="取消选择地图"
+            onPress={() => mapChooserOpen.set(false)}
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) px-4 py-2 active:bg-(--amber-soft)"
+          >
+            <Text class="text-sm font-semibold text-(--ink-2)">取消</Text>
+          </View>
+        </Dialog>
         <If when={suitable() !== null}>
           <Text testID="place-suitable" class="text-sm font-semibold text-(--amber-ink)">
             {suitable() ?? ""}

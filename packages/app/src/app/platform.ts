@@ -1,6 +1,7 @@
 import type { LocalStoreHost } from "../local-store";
 import type { PreferenceStorage } from "../core/preferences";
 import type { PosterExportHost } from "../poster/poster-export";
+import type { MapLauncherHost } from "../places/map-launcher";
 import type { AppRuntime } from "./runtime";
 
 export type PlatformOs = "web" | "ios" | "android" | "macos" | "windows";
@@ -19,6 +20,7 @@ export interface PlatformHost {
   storage: PreferenceStorage | null;
   sessionStorage: PreferenceStorage | null;
   posterExport: PosterExportHost | null;
+  mapLauncher: MapLauncherHost | null;
   lifecycle(): string;
   networkOnline(): boolean;
 }
@@ -37,6 +39,7 @@ export function createPlatformHost(input: PlatformHostInput): PlatformHost {
     storage: input.storage ?? null,
     sessionStorage: input.sessionStorage ?? null,
     posterExport: input.posterExport ?? null,
+    mapLauncher: input.mapLauncher ?? null,
     lifecycle: input.lifecycle ?? (() => "active"),
     networkOnline: input.networkOnline ?? (() => true),
   };

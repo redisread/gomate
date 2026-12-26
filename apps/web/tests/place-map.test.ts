@@ -1,7 +1,13 @@
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import { wgs84ToGcj02 } from "@gomate/app/places";
-import { placeExternalMapUrl, placeMapCoordinates, placeMapUrl } from "@gomate/app/places";
+import {
+  nativeMapUrl,
+  placeExternalMapUrl,
+  placeMapCoordinates,
+  placeMapUrl,
+  webMapFallbackUrl,
+} from "@gomate/app/places";
 
 const SHENZHEN = {
   name: "南头古城",
@@ -47,6 +53,26 @@ test("places without both coordinates hide map links", () => {
   expect(placeExternalMapUrl(withoutLongitude)).toBe(null);
 });
 
+test("native map URLs preserve coordinates and use the requested provider", () => {
+  expect(nativeMapUrl("android", SHENZHEN)).toBe(
+    `geo:${SHENZHEN.latitude},${SHENZHEN.longitude}?q=${encodeURIComponent(SHENZHEN.address)}`,
+  );
+  expect(nativeMapUrl("apple", SHENZHEN)).toContain("maps://?ll=22.543096,114.057865");
+  expect(nativeMapUrl("amap", SHENZHEN)).toContain("iosamap://viewMap");
+  expect(nativeMapUrl("baidu", SHENZHEN)).toContain("baidumap://map/marker");
+});
+
+test("native map URLs query an address when coordinates are unavailable", () => {
+  const place = { ...SHENZHEN, latitude: null, longitude: null };
+  const query = encodeURIComponent(SHENZHEN.address);
+  expect(nativeMapUrl("android", place)).toBe(`geo:0,0?q=${query}`);
+  expect(nativeMapUrl("apple", place)).toBe(`maps://?q=${query}`);
+  const fallback = new URL(webMapFallbackUrl(place, "https://gomate.live"));
+  expect(fallback.origin).toBe("https://uri.amap.com");
+  expect(fallback.pathname).toBe("/search");
+  expect(fallback.searchParams.get("keyword")).toBe(SHENZHEN.address);
+});
+
 test("external map action uses GCJ-02 coordinates with the AMap marker URL", () => {
   const url = placeExternalMapUrl(SHENZHEN);
   const converted = wgs84ToGcj02(SHENZHEN.latitude, SHENZHEN.longitude);
@@ -72,6 +98,52 @@ test("Web PlaceDetail renders the map card and map action with complete coordina
   });
   await app.waitFor("id:place-map-card");
   expect(app.shows("id:place-map")).toBe(true);
+  expect(app.shows("id:place-open-map")).toBe(true);
+});
+
+test("iOS PlaceDetail shows only available native map providers", async () => {
+  const app = await open("./component-test-entry.tsx", {
+    platform: "web",
+    width: 390,
+    height: 844,
+    host: { params: { component: "place-detail-map", withCoordinates: true, nativeMap: true } },
+  });
+  await app.press("id:place-open-map");
+  await app.waitFor("id:place-map-chooser");
+  expect(app.shows("id:place-map-provider-apple")).toBe(true);
+  expect(app.shows("id:place-map-provider-amap")).toBe(true);
+  expect(app.shows("id:place-map-provider-baidu")).toBe(false);
+});
+
+test("Native map failure keeps a visible fallback message", async () => {
+  const app = await open("./component-test-entry.tsx", {
+    platform: "web",
+    width: 390,
+    height: 844,
+    host: {
+      params: {
+        component: "place-detail-map",
+        withCoordinates: true,
+        nativeMap: true,
+        nativeMapFailure: true,
+      },
+    },
+  });
+  await app.press("id:place-open-map");
+  await app.press("id:place-map-provider-apple");
+  await app.waitFor("id:place-map-error");
+  expect(app.shows("id:place-map-error")).toBe(true);
+});
+
+test("Mobile PlaceDetail keeps a native map action when coordinates are incomplete", async () => {
+  const app = await open("./component-test-entry.tsx", {
+    platform: "web",
+    width: 390,
+    height: 844,
+    host: { params: { component: "place-detail-map", withCoordinates: false, nativeMap: true } },
+  });
+  await app.waitFor("id:place-map-card");
+  expect(app.shows("id:place-map")).toBe(false);
   expect(app.shows("id:place-open-map")).toBe(true);
 });
 

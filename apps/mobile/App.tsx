@@ -1,9 +1,10 @@
 import { Clipboard, mount, platform } from "nsh";
 import * as fs from "fs/promises";
 import process from "process";
-import { LocalDb, PosterAlbum, SecureStore } from "gomate-native";
+import { LocalDb, MapLauncher, PosterAlbum, SecureStore } from "gomate-native";
 import { Share } from "nsh-extra";
 import { GoMateNativeApp, createNativePosterExportHost } from "@gomate/app/native";
+import type { MapLauncherHost, NativeMapProvider } from "@gomate/app/places";
 
 // Same shared flow as the desktop host; the keychain nshm owns the refresh
 // token and the shared app renders the in-app login page.
@@ -29,11 +30,22 @@ const posterExport = createNativePosterExportHost({
   saveToAlbum: (dataUrl, fileName) => PosterAlbum.saveImageToAlbum(dataUrl, fileName),
 });
 
+const mapLauncher: MapLauncherHost | null =
+  platform.os === "ios" || platform.os === "android"
+    ? {
+        os: platform.os,
+        availableProviders: async () =>
+          (await MapLauncher.availableMaps()) as readonly NativeMapProvider[],
+        open: (provider, url) => MapLauncher.open(provider, url),
+      }
+    : null;
+
 mount(() => (
   <GoMateNativeApp
     secureStore={secureStore}
     localDb={LocalDb}
     dataDir={process.dataDir}
     posterExport={posterExport}
+    mapLauncher={mapLauncher}
   />
 ));

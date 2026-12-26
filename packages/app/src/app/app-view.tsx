@@ -79,6 +79,7 @@ export interface AppViewCompositionOptions {
   navigationStore: NavigationStore;
   sharing: SharingStore;
   posterExportHost: PlatformHost["posterExport"];
+  mapLauncherHost: PlatformHost["mapLauncher"];
   trips: TripsStore;
   content: AppContentCoordinator;
 }
@@ -180,6 +181,7 @@ export interface AppViewOptions {
   navigationStore: NavigationStore;
   sharing: SharingStore;
   posterExportHost: PlatformHost["posterExport"];
+  mapLauncherHost: PlatformHost["mapLauncher"];
   trips: TripsStore;
   guest: {
     store: PlacesStore;
@@ -293,6 +295,7 @@ export function renderAppViewFromController(input: AppViewCompositionOptions) {
     navigationStore: input.navigationStore,
     sharing: input.sharing,
     posterExportHost: input.posterExportHost,
+    mapLauncherHost: input.mapLauncherHost,
     trips: input.trips,
     guest: {
       store: places.store,
@@ -339,6 +342,7 @@ export function renderAppView(options: AppViewOptions) {
     navigationStore,
     sharing,
     posterExportHost,
+    mapLauncherHost,
     trips,
     guest,
   } = options;
@@ -536,6 +540,7 @@ export function renderAppView(options: AppViewOptions) {
     },
     messagesScreenProps,
     meScreenProps,
+    mapLauncher: mapLauncherHost,
     notices: messaging,
     discover: {
       store: discover.store,

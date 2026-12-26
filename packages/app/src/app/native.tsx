@@ -26,6 +26,7 @@ import {
 import type { AppRuntime, SessionUser } from "./runtime";
 import { createPlatformHost, type PlatformOs } from "./platform";
 import type { PosterExportHost } from "../poster/poster-export";
+import type { MapLauncherHost } from "../places/map-launcher";
 import type { PreferenceStorage } from "../core/preferences";
 import { BrandMark } from "../appearance/warm-ui";
 import {
@@ -78,6 +79,8 @@ export interface GoMateNativeProps {
   dataDir?: string | null;
   /** Explicit poster export host supplied by the native shell. */
   posterExport?: PosterExportHost | null;
+  /** Native map launcher supplied by mobile hosts. */
+  mapLauncher?: MapLauncherHost | null;
 }
 
 export function GoMateNativeApp(props: GoMateNativeProps) {
@@ -353,6 +356,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     storage: preferenceStorage,
     sessionStorage: preferenceStorage,
     posterExport: props.posterExport ?? null,
+    mapLauncher: props.mapLauncher ?? null,
     lifecycle: () => lifecycle(),
     networkOnline: () => network().online,
   });

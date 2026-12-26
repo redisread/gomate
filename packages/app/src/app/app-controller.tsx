@@ -599,6 +599,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     navigationStore,
     sharing: sharingStore,
     posterExportHost: platformHost.posterExport,
+    mapLauncherHost: platformHost.mapLauncher,
     trips: tripsStore,
     content,
   });
