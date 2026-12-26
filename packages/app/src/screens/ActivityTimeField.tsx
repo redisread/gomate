@@ -1,4 +1,4 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { Scroll, signal, Text, View, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import {
   ACTIVITY_DURATION_OPTIONS,
@@ -8,6 +8,7 @@ import {
   durationForDraft,
   durationLabel,
   endForDuration,
+  isValidDateInput,
   monthInput,
   monthLabel,
   nextMonth,
@@ -50,14 +51,32 @@ interface DatePanelProps {
   onNext: (date: string) => void;
 }
 
+function validateDate(date: string, minDate: string): string | null {
+  if (!isValidDateInput(date)) return "请输入有效日期，格式为 YYYY-MM-DD";
+  if (date < minDate) return "不能选择今天以前的日期";
+  return null;
+}
+
 function ActivityDatePanel(props: DatePanelProps) {
   const selectedDate = signal(props.initialDate);
   const calendarMonth = signal(monthInput(props.initialDate));
+  const dateError = signal(validateDate(props.initialDate, props.minDate));
 
   function selectDate(date: string): void {
-    if (date < props.minDate) return;
+    const error = validateDate(date, props.minDate);
+    if (error !== null) {
+      dateError.set(error);
+      return;
+    }
     selectedDate.set(date);
     calendarMonth.set(monthInput(date));
+    dateError.set(null);
+  }
+
+  function updateDate(date: string): void {
+    selectedDate.set(date);
+    calendarMonth.set(monthInput(date));
+    dateError.set(validateDate(date, props.minDate));
   }
 
   const days = () => calendarDays(calendarMonth());
@@ -97,13 +116,19 @@ function ActivityDatePanel(props: DatePanelProps) {
         testID={`${props.prefix}-start-date`}
         accessibilityLabel="开始日期"
         value={selectedDate()}
-        onChange={(event) => {
-          selectedDate.set(event.value);
-          calendarMonth.set(monthInput(event.value));
-        }}
+        onChange={(event) => updateDate(event.value)}
         placeholder="2026-12-12"
-        class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+        class={
+          dateError() === null
+            ? "h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+            : "h-11 w-full rounded-(--radius-field) border border-destructive bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+        }
       />
+      <If when={dateError() !== null}>
+        <Text testID={`${props.prefix}-time-date-error`} class="text-sm text-destructive">
+          {dateError()}
+        </Text>
+      </If>
       <View class="gap-2">
         <View class="flex-row items-center justify-between">
           <Text
@@ -195,12 +220,11 @@ function ActivityDatePanel(props: DatePanelProps) {
         <View
           testID={`${props.prefix}-time-next`}
           role="button"
-          accessibilityState={{
-            disabled: selectedDate().length === 0 || selectedDate() < props.minDate,
-          }}
+          accessibilityState={{ disabled: dateError() !== null }}
           onPress={() => {
-            if (selectedDate().length > 0 && selectedDate() >= props.minDate)
-              props.onNext(selectedDate());
+            const error = validateDate(selectedDate(), props.minDate);
+            dateError.set(error);
+            if (error === null) props.onNext(selectedDate());
           }}
           class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber"
         >
@@ -225,12 +249,14 @@ function ActivityTimePanel(props: TimePanelProps) {
   const startTime = signal(props.initialTime);
   const duration = signal(props.initialDuration);
   const customDuration = signal(String(props.initialDuration));
+  const durationError = signal<string | null>(null);
 
   function setDuration(value: number): void {
     if (!Number.isFinite(value) || value < 0) return;
     const rounded = Math.round(value);
     duration.set(rounded);
     customDuration.set(String(rounded));
+    durationError.set(null);
   }
 
   const end = () => endForDuration(props.date, startTime(), duration(), props.timezone);
@@ -296,14 +322,28 @@ function ActivityTimePanel(props: TimePanelProps) {
           accessibilityLabel="自定义时长，单位分钟"
           value={customDuration()}
           onChange={(event) => {
+            const input = event.value.trim();
             customDuration.set(event.value);
-            const value = Number(event.value);
-            if (/^\d+$/.test(event.value.trim()) && Number.isFinite(value)) setDuration(value);
+            const value = Number(input);
+            if (/^\d+$/.test(input) && Number.isFinite(value)) {
+              setDuration(value);
+            } else {
+              durationError.set("请输入有效的分钟数");
+            }
           }}
           placeholder="自定义分钟数"
           keyboardType="number-pad"
-          class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+          class={
+            durationError() === null
+              ? "h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+              : "h-11 w-full rounded-(--radius-field) border border-destructive bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+          }
         />
+        <If when={durationError() !== null}>
+          <Text testID={`${props.prefix}-duration-error`} class="text-sm text-destructive">
+            {durationError()}
+          </Text>
+        </If>
       </View>
       <View
         testID={`${props.prefix}-time-end-preview`}
@@ -331,9 +371,12 @@ function ActivityTimePanel(props: TimePanelProps) {
         <View
           testID={`${props.prefix}-time-done`}
           role="button"
-          accessibilityState={{ disabled: end() === null || startTime().length === 0 }}
+          accessibilityState={{
+            disabled: end() === null || startTime().length === 0 || durationError() !== null,
+          }}
           onPress={() => {
-            if (end() !== null && startTime().length > 0) props.onDone(startTime(), duration());
+            if (end() !== null && startTime().length > 0 && durationError() === null)
+              props.onDone(startTime(), duration());
           }}
           class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber"
         >
@@ -426,29 +469,32 @@ export function ActivityTimeField(props: ActivityTimeFieldProps) {
               ? "mt-auto w-full flex-col gap-0 overflow-hidden rounded-t-(--radius-panel) bg-card shadow-panel"
               : "mx-auto my-auto w-full max-w-[520px] flex-col gap-0 overflow-hidden rounded-(--radius-panel) bg-card shadow-panel"
           }
-          style={{ maxHeight: Math.round(windowSize().height * (props.narrow() ? 0.88 : 0.9)) }}
+          style={{
+            height: Math.round(windowSize().height * (props.narrow() ? 0.88 : 0.9)),
+            maxHeight: Math.round(windowSize().height * (props.narrow() ? 0.88 : 0.9)),
+          }}
           backdropTestID={`${props.prefix}-time-backdrop`}
           backdropClass="bg-(--overlay)"
         >
-          <View class="gap-4 overflow-hidden p-5">
-            <View class="flex-row items-center justify-between">
-              <Text
-                testID={`${props.prefix}-time-dialog-title`}
-                class="text-base font-bold text-foreground"
-              >
-                编辑活动时间
-              </Text>
-              <View
-                testID={`${props.prefix}-time-close`}
-                role="button"
-                accessibilityLabel="关闭活动时间编辑"
-                onPress={closePicker}
-                class="h-10 w-10 items-center justify-center rounded-full active:bg-(--amber-soft)"
-              >
-                <Text class="text-xl text-(--ink-2)">×</Text>
+          <View class="flex-1 overflow-hidden">
+            <Scroll testID={`${props.prefix}-time-scroll`} class="flex-1" contentClass="gap-4 p-5">
+              <View class="flex-row items-center justify-between">
+                <Text
+                  testID={`${props.prefix}-time-dialog-title`}
+                  class="text-base font-bold text-foreground"
+                >
+                  编辑活动时间
+                </Text>
+                <View
+                  testID={`${props.prefix}-time-close`}
+                  role="button"
+                  accessibilityLabel="关闭活动时间编辑"
+                  onPress={closePicker}
+                  class="h-10 w-10 items-center justify-center rounded-full active:bg-(--amber-soft)"
+                >
+                  <Text class="text-xl text-(--ink-2)">×</Text>
+                </View>
               </View>
-            </View>
-            <View class="flex-1 overflow-hidden">
               <If when={panel() === "date"}>
                 <ActivityDatePanel
                   prefix={props.prefix}
@@ -478,7 +524,7 @@ export function ActivityTimeField(props: ActivityTimeFieldProps) {
                   onDone={(time, duration) => commitTime(dateSeed(), time, duration)}
                 />
               </If>
-            </View>
+            </Scroll>
           </View>
         </Dialog>
       </If>

@@ -127,6 +127,61 @@ async function fillPublishBasics(app: App) {
   await app.type("id:publish-capacity", "5");
 }
 
+test("activity time picker keeps the narrow date panel usable at 320px", async () => {
+  const app = await launch("/activities/new", shell(), { width: 320, height: 568 });
+  await app.waitFor("id:publish-time-summary");
+  await app.press("id:publish-time-summary");
+  await app.waitFor("id:publish-time-date-panel");
+
+  const scroll = app.layout("id:publish-time-scroll");
+  const cancel = app.layout("id:publish-time-cancel");
+  const next = app.layout("id:publish-time-next");
+  if (!scroll || !cancel || !next) throw new Error("narrow picker controls missing");
+  expect(scroll.height).toBeLessThanOrEqual(Math.ceil(568 * 0.88));
+  expect(cancel.height).toBeGreaterThanOrEqual(44);
+  expect(next.height).toBeGreaterThanOrEqual(44);
+
+  await app.press("id:publish-time-next");
+  await app.waitFor("id:publish-time-time-panel");
+  await app.press("id:publish-time-back");
+  await app.waitFor("id:publish-time-date-panel");
+  expect(app.shows("id:publish-time-next")).toBe(true);
+});
+
+test("activity time picker rejects malformed dates before entering the time step", async () => {
+  const app = await launch("/activities/new", shell(), { width: 390, height: 844 });
+  await app.waitFor("id:publish-time-summary");
+  await app.press("id:publish-time-summary");
+  await app.waitFor("id:publish-time-date-panel");
+
+  await app.clear("id:publish-start-date");
+  await app.type("id:publish-start-date", "2027-02-31");
+  expect(app.texts()).toContain("请输入有效日期，格式为 YYYY-MM-DD");
+  expect(app.accessibility("id:publish-time-next")?.disabled).toBe(true);
+  expect(app.shows("id:publish-time-time-panel")).toBe(false);
+
+  await app.clear("id:publish-start-date");
+  await app.type("id:publish-start-date", "2027-2-1");
+  expect(app.accessibility("id:publish-time-next")?.disabled).toBe(true);
+});
+
+test("activity time picker disables done for an empty custom duration", async () => {
+  const app = await launch("/activities/new", shell(), { width: 390, height: 844 });
+  await app.waitFor("id:publish-time-summary");
+  await app.press("id:publish-time-summary");
+  await app.waitFor("id:publish-time-date-panel");
+  await app.press("id:publish-time-next");
+  await app.waitFor("id:publish-time-time-panel");
+
+  await app.clear("id:publish-duration-custom");
+  expect(app.texts()).toContain("请输入有效的分钟数");
+  expect(app.accessibility("id:publish-time-done")?.disabled).toBe(true);
+  expect(app.shows("id:publish-time-dialog")).toBe(true);
+
+  await app.type("id:publish-duration-custom", "90");
+  expect(app.accessibility("id:publish-time-done")?.disabled).toBe(false);
+});
+
 test("activity time picker keeps edits local until done and previews a cross-day end", async () => {
   const app = await launch("/activities/new", shell(), { width: 390, height: 844 });
   await app.waitFor("id:publish-time-summary");

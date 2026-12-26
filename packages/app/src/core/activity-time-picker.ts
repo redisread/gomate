@@ -40,11 +40,26 @@ export function formatDateInput(date: string): string {
   return `${Number(match[2])}月${Number(match[3])}日`;
 }
 
+export function isValidDateInput(date: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const value = new Date(Date.UTC(year, month - 1, day));
+  return (
+    value.getUTCFullYear() === year &&
+    value.getUTCMonth() === month - 1 &&
+    value.getUTCDate() === day
+  );
+}
+
 export function dateInputWeekday(date: string): number | null {
+  if (!isValidDateInput(date)) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (match === null) return null;
   const value = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return Number.isNaN(value.getTime()) ? null : value.getUTCDay();
+  return value.getUTCDay();
 }
 
 export function dateInputLabel(date: string): string {
