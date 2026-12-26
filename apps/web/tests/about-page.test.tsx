@@ -84,41 +84,18 @@ function hasText(app: TestApp, value: string): boolean {
 function expectTexts(app: TestApp): void {
   const expected = [
     "关于 GoMate",
-    "把想去的地方、说好的时间和合拍的人凑在一起，周末就这么出发。",
+    "GoMate 是一个地点组队平台，把值得去的地方、明确的安排和合拍的同行者放在一起。",
     "HOW IT WORKS",
     "三步，把周末安排上",
-    "挑个顺眼的地方",
-    "翻翻城里和周边的好去处；选择困难的话，直接让首页帮你抽一签。",
-    "看清安排，不猜盲盒",
-    "几点集合、去哪儿、还剩几个位，点开一目了然。",
-    "找对节奏，一起出门",
-    "看中哪场就加入；没碰上合心意的，自己攒个局也行。",
-    "WHY GOMATE",
-    "我们为什么做 GoMate",
-    "让「改天去看看」，真的变成这周末",
-    "刷到一张好看的照片、听朋友随口安利了一家老店，心里动了念头，却常常因为没人同行、懒得查路线而不了了之。我们想把「去哪、几点见、和谁去」摆到一页纸上，让出门变回一件轻松的小事。",
-    "WHAT YOU CAN DO",
-    "在这里，你可以",
-    "逛逛城里的好去处",
-    "看看每个地方有什么好玩的、怎么走最舒服，先种个草。",
-    "加入队伍，或自己攒局",
-    "挑一场时间合适的加入，或者把你想去的地方发出来，等合拍的人来碰头。",
-    "在群里碰个头",
-    "加入后进活动群和大家打个招呼，集合地点、见面方式提前在公告里对齐。",
-    "COMMUNITY",
-    "社区原则",
-    "出门图的是开心和安心。我们不硬凑局，也不搞盲盒社交——说清计划、坦诚沟通、彼此舒服，才是最好的同行。",
-    "把话说明白",
-    "发起人写清楚去哪、几点见、大概要走多远；想加入的人先看明白再决定，谁都不踩坑。",
-    "相处留余地",
-    "出发前欢迎多问几句，临时去不了也直接说一声。合得来就一起走，不勉强最自在。",
-    "安全放第一",
-    "看天出门、量力而行；天气或路况不对劲时，果断改期不硬撑。",
-    "安全提醒：出门前自己多留个心眼",
-    "GoMate 只提供地点信息和约伴工具，不是旅行社，也不提供领队或救援服务。天气、交通和场地开放随时可能变化，出发前记得自己核实路况和风险，照顾好自己。",
+    "发现地点",
+    "先看看城里和周边有哪些值得去的地方。",
+    "发起或加入活动",
+    "选一场合适的活动加入，也可以自己发起。",
+    "和同行者一起出发",
+    "把集合安排说清楚，和合拍的人一起出发。",
     "KEEP IN TOUCH",
-    "想聊聊？写封信给我们",
-    "发现哪儿写错了、有想推荐的宝藏地点，或者单纯想聊聊产品想法，随时来信，我们都会认真看。",
+    "一起把出发变得更简单",
+    "产品反馈、地点纠错或合作建议，欢迎来信。",
     "hi@gomate.live",
     "© 2026 GoMate 版权所有",
     "回到顶部",
@@ -157,18 +134,16 @@ test("about page renders all sections in narrow and wide layouts", async () => {
   const nStep1 = narrow.layout("id:about-step-1");
   const nStep2 = narrow.layout("id:about-step-2");
   const nStep3 = narrow.layout("id:about-step-3");
-  const nFeature1 = narrow.layout("id:about-feature-1");
-  const nPrinciple1 = narrow.layout("id:about-principle-1");
-  if (!nStep1 || !nStep2 || !nStep3 || !nFeature1 || !nPrinciple1) {
+  if (!nStep1 || !nStep2 || !nStep3) {
     throw new Error("narrow about cards missing");
   }
   expect(Math.abs(nStep1.x - nStep2.x)).toBeLessThan(1);
   expect(nStep2.y).toBeGreaterThan(nStep1.y + nStep1.height);
   expect(nStep3.y).toBeGreaterThan(nStep2.y + nStep2.height);
   expect(nStep1.width).toBeGreaterThan(300);
-  expect(Math.abs(nFeature1.x - nPrinciple1.x)).toBeLessThan(1);
-  expect(nFeature1.y).toBeGreaterThan(nStep3.y + nStep3.height);
-  expect(nPrinciple1.y).toBeGreaterThan(nFeature1.y + nFeature1.height);
+  expect(narrow.shows("id:about-feature-1")).toBe(false);
+  expect(narrow.shows("id:about-principle-1")).toBe(false);
+  expect(narrow.shows("id:about-warning")).toBe(false);
   const nBackTop = narrow.layout("id:about-back-to-top");
   const nCopy = narrow.layout("id:about-footer-copy");
   if (!nBackTop || !nCopy) throw new Error("narrow about footer missing");
@@ -190,40 +165,18 @@ test("about page renders all sections in narrow and wide layouts", async () => {
   const wStep1 = wide.layout("id:about-step-1");
   const wStep2 = wide.layout("id:about-step-2");
   const wStep3 = wide.layout("id:about-step-3");
-  const wFeature1 = wide.layout("id:about-feature-1");
-  const wFeature2 = wide.layout("id:about-feature-2");
-  const wFeature3 = wide.layout("id:about-feature-3");
-  const wPrinciple1 = wide.layout("id:about-principle-1");
-  const wPrinciple2 = wide.layout("id:about-principle-2");
-  const wPrinciple3 = wide.layout("id:about-principle-3");
   const wContact = wide.layout("id:about-contact");
   const wEmail = wide.layout("id:about-email");
-  if (
-    !wStep1 ||
-    !wStep2 ||
-    !wStep3 ||
-    !wFeature1 ||
-    !wFeature2 ||
-    !wFeature3 ||
-    !wPrinciple1 ||
-    !wPrinciple2 ||
-    !wPrinciple3 ||
-    !wContact ||
-    !wEmail
-  ) {
+  if (!wStep1 || !wStep2 || !wStep3 || !wContact || !wEmail) {
     throw new Error("wide about cards missing");
   }
   expect(Math.abs(wStep1.y - wStep2.y)).toBeLessThan(1);
   expect(Math.abs(wStep2.y - wStep3.y)).toBeLessThan(1);
   expect(wStep3.x).toBeGreaterThan(wStep2.x + wStep2.width);
   expect(Math.abs(wStep1.width - wStep2.width)).toBeLessThan(2);
-  expect(Math.abs(wFeature1.y - wFeature2.y)).toBeLessThan(1);
-  expect(Math.abs(wFeature2.y - wFeature3.y)).toBeLessThan(1);
-  expect(wFeature3.x).toBeGreaterThan(wFeature2.x + wFeature2.width);
-  expect(Math.abs(wPrinciple1.y - wPrinciple2.y)).toBeLessThan(1);
-  expect(Math.abs(wPrinciple2.y - wPrinciple3.y)).toBeLessThan(1);
-  expect(wPrinciple3.x).toBeGreaterThan(wPrinciple2.x + wPrinciple2.width);
-  expect(wPrinciple1.y).toBeGreaterThan(wFeature1.y + wFeature1.height);
+  expect(wide.shows("id:about-feature-1")).toBe(false);
+  expect(wide.shows("id:about-principle-1")).toBe(false);
+  expect(wide.shows("id:about-warning")).toBe(false);
   expect(wStep1.x).toBeGreaterThanOrEqual(0);
   expect(wStep3.x + wStep3.width).toBeLessThanOrEqual(1280);
   expect(wEmail.x).toBeGreaterThan(wContact.x + wContact.width / 2);
