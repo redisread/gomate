@@ -721,6 +721,18 @@ export function AboutPage(props: AboutPageProps) {
             >
               产品反馈、地点纠错或合作建议，欢迎来信。
             </Text>
+            <Text
+              style={{
+                marginTop: 8,
+                fontSize: isWide ? 13.5 : 13,
+                lineHeight: isWide ? 22 : 21,
+                color: C().muted,
+                maxWidth: isWide ? 600 : undefined,
+              }}
+            >
+              GoMate
+              提供地点与约伴工具，不是旅行社或救援服务。出发前请自行核实天气、交通和场地情况。
+            </Text>
           </View>
           <View
             testID="about-email"

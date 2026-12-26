@@ -96,6 +96,7 @@ function expectTexts(app: TestApp): void {
     "KEEP IN TOUCH",
     "一起把出发变得更简单",
     "产品反馈、地点纠错或合作建议，欢迎来信。",
+    "GoMate 提供地点与约伴工具，不是旅行社或救援服务。出发前请自行核实天气、交通和场地情况。",
     "hi@gomate.live",
     "© 2026 GoMate 版权所有",
     "回到顶部",
