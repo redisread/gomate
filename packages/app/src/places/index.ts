@@ -21,3 +21,4 @@ export {
   type PlaceFilterType,
 } from "./place-filters";
 export * from "./place-map";
+export * from "./map-launcher";

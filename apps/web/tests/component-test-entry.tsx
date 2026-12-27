@@ -2,6 +2,7 @@ import { host, mount, signal, Text, View } from "nsh";
 import { PlaceCover, UserAvatar } from "@gomate/app";
 import { PlaceDetail } from "@gomate/app/place-detail";
 import type { LocationPublic } from "@gomate/app/core";
+import type { MapLauncherHost } from "@gomate/app/places";
 import { applyAppearanceTheme } from "@gomate/app/appearance";
 import { accountAvatarUrl } from "@gomate/app/profile";
 import { BrandMark, warmHoverPrimary } from "@gomate/app";
@@ -41,6 +42,14 @@ function testEntry() {
   }
   if (component === "place-detail-map") {
     const withCoordinates = params?.withCoordinates !== false;
+    const nativeMap = params?.nativeMap === true;
+    const mapLauncher: MapLauncherHost | null = nativeMap
+      ? {
+          os: "ios",
+          availableProviders: async () => (params?.nativeMapNone ? [] : ["apple", "amap"]),
+          open: async () => params?.nativeMapFailure !== true,
+        }
+      : null;
     const place: LocationPublic = {
       id: "loc-map",
       region_id: "region-1",
@@ -77,6 +86,7 @@ function testEntry() {
         onLoadMoreActivities={() => {}}
         onPressActivity={() => {}}
         effectiveScheme={() => "light"}
+        mapLauncher={mapLauncher}
       />
     );
   }

@@ -15,7 +15,7 @@
   },
   "schemes": ["gomate"],
   "capabilities": {
-    "openUrl": { "schemes": ["https"] },
+    "openUrl": { "schemes": ["https", "geo", "maps", "iosamap", "baidumap"] },
     "webview": { "hosts": ["gomate.live", "web-preview.gomate.live", "localhost", "127.0.0.1"] },
     "picker": true,
     "network": {
@@ -30,6 +30,9 @@
     "nsh-extra": { "version": "0.11.0", "features": ["share"] }
   },
   "ios": {
-    "infoPlist": { "NSPhotoLibraryAddUsageDescription": "用于把活动或地点海报保存到相册" }
+    "infoPlist": {
+      "NSPhotoLibraryAddUsageDescription": "用于把活动或地点海报保存到相册",
+      "LSApplicationQueriesSchemes": ["maps", "iosamap", "baidumap"]
+    }
   }
 }
