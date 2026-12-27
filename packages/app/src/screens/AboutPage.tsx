@@ -19,7 +19,7 @@ import {
 } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
 import { SnowDrift } from "../appearance/festive";
-import { GUEST_COLORS, hexToRgba } from "../guest-home/guest-home";
+import { GUEST_COLORS } from "../guest-home/guest-home";
 import {
   BrandMark,
   warmActivePrimary as ACTIVE_PRIMARY,
@@ -295,27 +295,11 @@ function AboutIcon(props: { name: AboutIconName; size: number; color: string }) 
   );
 }
 
-const STEP_TITLES = ["挑个顺眼的地方", "看清安排，不猜盲盒", "找对节奏，一起出门"];
+const STEP_TITLES = ["发现地点", "发起或加入活动", "和同行者一起出发"];
 const STEP_BODIES = [
-  "翻翻城里和周边的好去处；选择困难的话，直接让首页帮你抽一签。",
-  "几点集合、去哪儿、还剩几个位，点开一目了然。",
-  "看中哪场就加入；没碰上合心意的，自己攒个局也行。",
-];
-
-const FEATURE_ICONS: AboutIconName[] = ["compass", "users", "check"];
-const FEATURE_TITLES = ["逛逛城里的好去处", "加入队伍，或自己攒局", "在群里碰个头"];
-const FEATURE_BODIES = [
-  "看看每个地方有什么好玩的、怎么走最舒服，先种个草。",
-  "挑一场时间合适的加入，或者把你想去的地方发出来，等合拍的人来碰头。",
-  "加入后进活动群和大家打个招呼，集合地点、见面方式提前在公告里对齐。",
-];
-
-const PRINCIPLE_ICONS: AboutIconName[] = ["eye", "heart", "shield"];
-const PRINCIPLE_TITLES = ["把话说明白", "相处留余地", "安全放第一"];
-const PRINCIPLE_BODIES = [
-  "发起人写清楚去哪、几点见、大概要走多远；想加入的人先看明白再决定，谁都不踩坑。",
-  "出发前欢迎多问几句，临时去不了也直接说一声。合得来就一起走，不勉强最自在。",
-  "看天出门、量力而行；天气或路况不对劲时，果断改期不硬撑。",
+  "先看看城里和周边有哪些值得去的地方。",
+  "选一场合适的活动加入，也可以自己发起。",
+  "把集合安排说清楚，和合拍的人一起出发。",
 ];
 
 const ABOUT_EMAIL = "hi@gomate.live";
@@ -612,45 +596,6 @@ export function AboutPage(props: AboutPageProps) {
     );
   }
 
-  function badgeIcon(name: AboutIconName, tone: "amber" | "green") {
-    return (
-      <View
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 14,
-          backgroundColor: tone === "green" ? C().greenSoft : C().amberSoft,
-          borderWidth: 1,
-          borderColor: tone === "green" ? hexToRgba(C().green, 0.2) : C().amberBorder,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <AboutIcon name={name} size={20} color={tone === "green" ? C().green : C().amberInk} />
-      </View>
-    );
-  }
-
-  function featureCard(index: number) {
-    return (
-      <View testID={`about-feature-${index + 1}`} style={cardStyle()}>
-        {badgeIcon(FEATURE_ICONS[index] ?? "compass", "amber")}
-        {cardTitle(FEATURE_TITLES[index] ?? "")}
-        {cardBody(FEATURE_BODIES[index] ?? "")}
-      </View>
-    );
-  }
-
-  function principleCard(index: number) {
-    return (
-      <View testID={`about-principle-${index + 1}`} style={cardStyle()}>
-        {badgeIcon(PRINCIPLE_ICONS[index] ?? "eye", "green")}
-        {cardTitle(PRINCIPLE_TITLES[index] ?? "")}
-        {cardBody(PRINCIPLE_BODIES[index] ?? "")}
-      </View>
-    );
-  }
-
   function hero() {
     const isWide = wide();
     return (
@@ -702,7 +647,7 @@ export function AboutPage(props: AboutPageProps) {
             maxWidth: isWide ? 640 : undefined,
           }}
         >
-          把想去的地方、说好的时间和合拍的人凑在一起，周末就这么出发。
+          GoMate 是一个地点组队平台，把值得去的地方、明确的安排和合拍的同行者放在一起。
         </Text>
       </View>
     );
@@ -716,132 +661,6 @@ export function AboutPage(props: AboutPageProps) {
           {stepCard(0)}
           {stepCard(1)}
           {stepCard(2)}
-        </View>
-      </View>
-    );
-  }
-
-  function whyGoMate() {
-    const isWide = wide();
-    return (
-      <View style={{ marginTop: isWide ? 64 : 44 }}>
-        {sectionHead("WHY GOMATE", "我们为什么做 GoMate")}
-        <View
-          style={{
-            marginTop: isWide ? 24 : 18,
-            backgroundColor: C().bgSoft,
-            borderWidth: 1,
-            borderColor: C().line,
-            borderRadius: isWide ? 26 : 22,
-            paddingTop: isWide ? 30 : 22,
-            paddingHorizontal: isWide ? 34 : 20,
-            paddingBottom: isWide ? 32 : 24,
-          }}
-        >
-          <Text
-            role="header"
-            accessibilityLevel={3}
-            style={{
-              fontSize: isWide ? 21 : 18,
-              fontWeight: 800,
-              letterSpacing: -0.2,
-              color: C().ink,
-            }}
-          >
-            让「改天去看看」，真的变成这周末
-          </Text>
-          <Text
-            style={{
-              marginTop: 10,
-              fontSize: isWide ? 15.5 : 14.5,
-              lineHeight: isWide ? 29 : 26.5,
-              color: C().ink2,
-            }}
-          >
-            刷到一张好看的照片、听朋友随口安利了一家老店，心里动了念头，却常常因为没人同行、懒得查路线而不了了之。我们想把「去哪、几点见、和谁去」摆到一页纸上，让出门变回一件轻松的小事。
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  function whatYouCanDo() {
-    return (
-      <View style={{ marginTop: wide() ? 64 : 44 }}>
-        {sectionHead("WHAT YOU CAN DO", "在这里，你可以")}
-        <View style={gridStyle()}>
-          {featureCard(0)}
-          {featureCard(1)}
-          {featureCard(2)}
-        </View>
-      </View>
-    );
-  }
-
-  function community() {
-    const isWide = wide();
-    return (
-      <View style={{ marginTop: isWide ? 64 : 44 }}>
-        {sectionHead(
-          "COMMUNITY",
-          "社区原则",
-          "出门图的是开心和安心。我们不硬凑局，也不搞盲盒社交——说清计划、坦诚沟通、彼此舒服，才是最好的同行。",
-        )}
-        <View style={gridStyle()}>
-          {principleCard(0)}
-          {principleCard(1)}
-          {principleCard(2)}
-        </View>
-        <View
-          testID="about-warning"
-          style={{
-            marginTop: isWide ? 24 : 18,
-            backgroundColor: C().amberSoft,
-            borderWidth: 1,
-            borderColor: C().amberBorder,
-            borderRadius: 22,
-            paddingVertical: isWide ? 22 : 18,
-            paddingHorizontal: isWide ? 24 : 18,
-            flexDirection: "row",
-            alignItems: "flex-start",
-            gap: 14,
-          }}
-        >
-          <View
-            style={{
-              width: 28,
-              height: 28,
-              flexShrink: 0,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <AboutIcon name="alert" size={22} color={C().amberInk} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              role="header"
-              accessibilityLevel={3}
-              style={{
-                fontSize: isWide ? 16.5 : 15.5,
-                fontWeight: 800,
-                color: C().ink,
-              }}
-            >
-              安全提醒：出门前自己多留个心眼
-            </Text>
-            <Text
-              style={{
-                marginTop: 6,
-                fontSize: isWide ? 14.5 : 13.5,
-                lineHeight: isWide ? 25.5 : 23.5,
-                color: C().ink2,
-              }}
-            >
-              GoMate
-              只提供地点信息和约伴工具，不是旅行社，也不提供领队或救援服务。天气、交通和场地开放随时可能变化，出发前记得自己核实路况和风险，照顾好自己。
-            </Text>
-          </View>
         </View>
       </View>
     );
@@ -889,7 +708,7 @@ export function AboutPage(props: AboutPageProps) {
                 color: C().ink,
               }}
             >
-              想聊聊？写封信给我们
+              一起把出发变得更简单
             </Text>
             <Text
               style={{
@@ -900,7 +719,19 @@ export function AboutPage(props: AboutPageProps) {
                 maxWidth: isWide ? 600 : undefined,
               }}
             >
-              发现哪儿写错了、有想推荐的宝藏地点，或者单纯想聊聊产品想法，随时来信，我们都会认真看。
+              产品反馈、地点纠错或合作建议，欢迎来信。
+            </Text>
+            <Text
+              style={{
+                marginTop: 8,
+                fontSize: isWide ? 13.5 : 13,
+                lineHeight: isWide ? 22 : 21,
+                color: C().muted,
+                maxWidth: isWide ? 600 : undefined,
+              }}
+            >
+              GoMate
+              提供地点与约伴工具，不是旅行社或救援服务。出发前请自行核实天气、交通和场地情况。
             </Text>
           </View>
           <View
@@ -1030,9 +861,6 @@ export function AboutPage(props: AboutPageProps) {
         <View style={containerStyle()}>
           {hero()}
           {howItWorks()}
-          {whyGoMate()}
-          {whatYouCanDo()}
-          {community()}
           {keepInTouch()}
           {footer()}
         </View>
