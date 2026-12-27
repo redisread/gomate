@@ -216,7 +216,7 @@ export const PUBLISH_COPY = {
   locationDialogBody: "选最核心的那一处就好，其他地点或集合细节写在活动说明里。",
   locationApply: "就选这里",
   locationEmpty: "当前城市还没有可选的主地点",
-  scheduleLabel: "起止时间 *",
+  scheduleLabel: "活动时间 *",
   startDatePlaceholder: "开始日期 2026-12-12",
   startTimePlaceholder: "开始 16:30",
   endDatePlaceholder: "结束日期 2026-12-12",

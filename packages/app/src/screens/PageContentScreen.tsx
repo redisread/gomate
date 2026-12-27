@@ -736,6 +736,7 @@ export function pageContent(props: PageContentScreenProps) {
         signedIn={() => session() !== null}
         navigate={navigate}
         now={now}
+        narrow={narrow}
         currentDraft={currentDraft}
         step={publishStep}
         busy={publishBusy}
@@ -760,6 +761,7 @@ export function pageContent(props: PageContentScreenProps) {
         navigate={navigate}
         route={route}
         now={now}
+        narrow={narrow}
         editId={editId}
         original={editOriginal}
         loading={editLoading}
