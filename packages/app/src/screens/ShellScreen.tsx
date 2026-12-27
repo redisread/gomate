@@ -50,6 +50,7 @@ interface ShellScreenWiring extends SnowDecorationProps {
   openCityDialog: () => void;
   navigate: (input: import("../navigation/routes").RouteInput) => void;
   goBack: (fallback: import("../navigation/routes").Route) => void;
+  goHome: () => void;
   publicPathForLogin: () => string;
   accountNickname: Accessor<string>;
   accountInitial: Accessor<string>;
@@ -88,6 +89,7 @@ export interface ShellScreenProps extends SnowDecorationProps {
     | "openCityDialog"
     | "navigate"
     | "goBack"
+    | "goHome"
     | "publicPathForLogin"
     | "accountNickname"
     | "accountInitial"
@@ -160,6 +162,7 @@ function createShellViews(props: ShellScreenProps) {
   const cityName = () => ui.cityName();
   const openCityDialog = () => ui.openCityDialog();
   const navigate = ui.navigate;
+  const goHome = ui.goHome;
   const publicPathForLogin = () => ui.publicPathForLogin();
   const accountNickname = () => ui.accountNickname();
   const accountInitial = () => ui.accountInitial();
@@ -265,6 +268,21 @@ function createShellViews(props: ShellScreenProps) {
     return false;
   }
 
+  function renderHomeEntry(testID: string) {
+    return (
+      <View
+        testID={testID}
+        role="button"
+        accessibilityLabel="返回首页"
+        onPress={goHome}
+        class="min-h-11 min-w-11 flex-row items-center gap-2 rounded-(--radius-chip) px-1.5 active:bg-(--amber-soft) focus:ring-2 focus:ring-(--ring)"
+      >
+        <BrandMark size={24} hat={hasDecoration("santa_hat")} />
+        <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+      </View>
+    );
+  }
+
   function renderShell() {
     return (
       <View testID="app-shell" class="flex-1">
@@ -313,10 +331,7 @@ function createShellViews(props: ShellScreenProps) {
                       </View>
                     </If>
                     <View class="flex-row items-center gap-2">
-                      <BrandMark size={24} hat={hasDecoration("santa_hat")} />
-                      <Text class="text-base font-extrabold tracking-tight text-foreground">
-                        GoMate
-                      </Text>
+                      {renderHomeEntry("home-entry-narrow")}
                       <If
                         when={
                           hasDecoration("tree") && (!mobileGuest() || windowSize().width >= 375)
@@ -399,8 +414,7 @@ function createShellViews(props: ShellScreenProps) {
               style={{ position: "relative" }}
             >
               <View class="flex-row items-center gap-2">
-                <BrandMark size={24} hat={hasDecoration("santa_hat")} />
-                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+                {renderHomeEntry("home-entry-wide")}
                 <If when={hasDecoration("tree")}>
                   <ChristmasTree testID="festive-tree" size={24} />
                 </If>

@@ -128,6 +128,22 @@ export function createAppRoutingCoordinator(options: AppRoutingOptions) {
     }
   }
 
+  function goHome(): void {
+    const target: Route = { name: "discover", cityId: currentCityId(), type: null, tagIds: [] };
+    const current = route();
+    if (
+      current.name === "discover" &&
+      current.cityId === target.cityId &&
+      current.type === null &&
+      current.tagIds.length === 0 &&
+      options.discover.selectedActivityId() === null &&
+      options.discover.detail() === null
+    ) {
+      return;
+    }
+    navigate(target, true, { history: "replace", recordBack: false });
+  }
+
   function pressTab(key: TabKey): void {
     const cityId = currentCityId();
     let target: Route;
@@ -308,6 +324,7 @@ export function createAppRoutingCoordinator(options: AppRoutingOptions) {
     loginBackTarget,
     navigate,
     goBack,
+    goHome,
     pressTab,
     publicPathForLogin,
     narrowSwipeHandlers: narrowGestureController.handlers,

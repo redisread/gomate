@@ -107,6 +107,7 @@ export interface AppViewOptions {
   navigation: {
     navigate: (input: RouteInput) => void;
     goBack: (fallback: Route) => void;
+    goHome: () => void;
     loginBackTarget: (nextPath: string) => Route;
     publicPathForLogin: () => string;
     pressTab: (key: TabKey) => void;
@@ -220,6 +221,7 @@ export function renderAppViewFromController(input: AppViewCompositionOptions) {
     navigation: {
       navigate: routing.navigate,
       goBack: routing.goBack,
+      goHome: routing.goHome,
       loginBackTarget: routing.loginBackTarget,
       publicPathForLogin: routing.publicPathForLogin,
       pressTab: routing.pressTab,
@@ -619,6 +621,7 @@ export function renderAppView(options: AppViewOptions) {
       openCityDialog: me.openCityDialog,
       navigate: navigation.navigate,
       goBack: navigation.goBack,
+      goHome: navigation.goHome,
       publicPathForLogin: navigation.publicPathForLogin,
       accountNickname,
       accountInitial,
