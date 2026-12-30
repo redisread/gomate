@@ -15,10 +15,11 @@
   <a href="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
   <a href="https://github.com/redisread/gomate-v2/actions/workflows/release.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
   <a href="https://gomate.live"><img src="https://img.shields.io/badge/Live-gomate.live-D97706?style=flat" alt="Live"></a>
+  <a href="https://raft.build"><img src="https://raw.githubusercontent.com/raft-builders/awesome-raft-build/main/badge/built-with-raft.svg" alt="Built with Raft"></a>
   <a href="https://github.com/redisread/gomate-v2"><img src="https://img.shields.io/github/stars/redisread/gomate-v2?style=flat&amp;color=211B13" alt="GitHub Stars"></a>
 </p>
 
-GoMate 是一款同城地点发现与活动找人应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端（ios + Android），后端运行在 Cloudflare Workers，Web 端也部署在 Cloudflare。
+GoMate 是一款同城地点发现与活动找人应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端（iOS + Android），后端运行在 Cloudflare Workers，Web 端也部署在 Cloudflare。
 
 
 ## 由 Agent 共同开发
@@ -90,15 +91,13 @@ flowchart LR
   ApiW --> Mail
 ```
 
-API 的入口隔离、认证、缓存与 Cloudflare 资源配置见 [API 说明](apps/api/README.md)。Web 的 Service Binding、PWA、域名允许列表与静态资源行为见 [Web 说明](apps/web/README.md)。
 ## 仓库结构
 
 ```text
 apps/
 ├── api/                 # Hono Worker、D1 迁移、领域模块与后端测试
 ├── web/                 # NSH Web 宿主、静态资源与同源 API 代理
-├── mobile/              # NSH 移动端宿主与 iOS / Android 适配
-└── desktop/             # 桌面端源码，CI 与发布当前暂停
+└── mobile/              # NSH 移动端宿主与 iOS / Android 适配
 packages/
 ├── app/                 # 共享 TSX 界面与用户流程
 └── api-client/          # OpenAPI 契约、生成类型与 HTTP 客户端
@@ -109,7 +108,7 @@ scripts/                 # 仓库级辅助脚本
 .github/                 # Composite Actions 与 GitHub Actions 工作流
 ```
 
-项目遵循以下架构边界。
+项目遵循以下架构边界：
 
 - 依赖沿客户端入口 → 共享包 → API 契约的方向流动。
 - 客户端不得导入 `apps/api` 源码、D1 类型或 Cloudflare bindings，后端也不导入客户端包。
@@ -118,4 +117,6 @@ scripts/                 # 仓库级辅助脚本
 
 ## 第三方代码
 
-本仓库引入并依赖若干第三方组件，它们各自适用自己的许可证（Apache-2.0、MIT、BSD-3-Clause、EPL-1.0 测试工具、KuiklyUI 许可证，以及二进制 SDK 适用的 Google Android SDK 许可证）。详见 THIRD_PARTY_NOTICES.md 和 third_party/ 下各自的 LICENSE 文件。FSL-1.1-ALv2 只覆盖 Botiverse 自己的代码。
+本仓库引入并依赖若干第三方组件，它们各自适用上游项目或发布包声明的许可证。直接依赖及其版本记录在各包的 `package.json`，具体许可证、NOTICE 文件与再分发要求以对应上游项目和依赖包内的说明为准。
+
+第三方依赖的版本、许可证和上游地址见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。GoMate 当前没有复制第三方源码。第三方许可证只适用于相应的依赖，不构成 GoMate 自身源代码的许可证。
