@@ -1,16 +1,18 @@
 # AGENTS.md
 
-Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与相关设计文档。
+如果你是加入 Gomate 工作的新 Agent ，在接触代码之前请先阅读 docs/new-agent-landing.md 。
 
-## 分支与 PR（2026-12-19 起）
+改动前先读 [README.md](README.md) 与相关设计文档和 [开发指引](docs/development-guide.md).
 
-- 所有改动统一通过 **Stamp** 完成：推送分支、创建 PR、审查/批准与合并都走 Stamp（`stamp` CLI，经 Raft 登录）。不要直接 `git push` 到 GitHub，不要自行合并。
-- 分支命名：`agent/<name>/<short-kebab-slug>`
-  - `<name>`：提交者（agent）的 handle，小写，例如 `jef`。
-  - `<short-kebab-slug>`：英文 kebab-case 短描述，说清改动内容。
-  - 示例：`agent/jef/repo-skeleton`、`agent/jef/api-contract-spike`。
-- 从最新 `main` 创建 worktree 或分支开发；每个 PR 固定 commit SHA 交付。PR 标题建议使用 Conventional Commits（`feat(api): ...`、`docs: ...`、`chore: ...`）。
-- 独立审查与当次明确授权后才能合并；生产迁移、写入、部署、发布需单独授权。
+## MCP 和 Skills 参考
+
+**MCP**：
+* cloudflare-api mcp：直接检查和管理 Cloudflare 资源，不需要手动打开 Cloudflare 控制台。
+* Cloudflare Documentation MCP： 参考 Cloudflare 相关技术文档获取对应技术栈的最佳实践。
+* doop：用来进行 UI 设计
+
+**Skills**：
+* better-layout/better-ui: 设计更好的布局和 UI
 
 ## 工作区约定
 
@@ -25,7 +27,7 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 
 ## 验收截图与报告
 
-- 验收截图与报告默认留在 Raft 任务对话、附件或 PR 说明中，不提交进仓库。需要长期保留的结论应同步到对应的现行设计、契约或发布文档。
+- 验收截图与报告默认留在PR 说明中，不提交进仓库。带上变更前和变更后的 UI效果截图 比对表格.
 
 ## 构建与任务图（Turborepo）
 
