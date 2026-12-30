@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "scripts": {
+    "lint": "eslint ."
+  },
   "exports": {
     ".": "./src/App.tsx",
     "./native": "./src/app/native.tsx",
