@@ -1,4 +1,152 @@
-import { View } from "nsh";
+import { Text, View } from "nsh";
+
+export function MailIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 16, height: 12, left: 1, top: 3, borderRadius: 3 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 9,
+          height: 1.5,
+          borderRadius: 1,
+          left: 2.5,
+          top: 6,
+          transform: "rotate(32deg)",
+        }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 9,
+          height: 1.5,
+          borderRadius: 1,
+          right: 2.5,
+          top: 6,
+          transform: "rotate(-32deg)",
+        }}
+      />
+    </View>
+  );
+}
+
+export function PinIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 11, height: 11, left: 3.5, top: 1, borderRadius: 8 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 4, height: 4, left: 7, top: 4.5, borderRadius: 3 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 7,
+          height: 7,
+          left: 5.5,
+          top: 8.5,
+          transform: "rotate(45deg)",
+        }}
+      />
+    </View>
+  );
+}
+
+export function GearIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 10, height: 10, left: 4, top: 4, borderRadius: 6 }}
+      />
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 4, height: 4, left: 7, top: 7, borderRadius: 3 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 3, height: 2, left: 7.5, top: 0 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 3, height: 2, left: 7.5, bottom: 0 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 2, height: 3, left: 0, top: 7.5 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 2, height: 3, right: 0, top: 7.5 }}
+      />
+    </View>
+  );
+}
+
+export function InfoIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 16, height: 16, left: 1, top: 1, borderRadius: 9 }}
+      />
+      <Text
+        class="text-xs font-bold leading-none text-(--ink-2)"
+        style={{ position: "absolute", left: 7, top: 3 }}
+      >
+        i
+      </Text>
+    </View>
+  );
+}
+
+export function LogoutIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-l-[1.5px] border-t-[1.5px] border-b-[1.5px] border-(--pink-ink)"
+        style={{ position: "absolute", width: 7, height: 14, left: 1, top: 2, borderRadius: 2 }}
+      />
+      <View
+        class="bg-(--pink-ink)"
+        style={{ position: "absolute", width: 10, height: 1.5, left: 6, top: 8, borderRadius: 1 }}
+      />
+      <View
+        class="bg-(--pink-ink)"
+        style={{
+          position: "absolute",
+          width: 6,
+          height: 1.5,
+          left: 10,
+          top: 5.7,
+          borderRadius: 1,
+          transform: "rotate(45deg)",
+        }}
+      />
+      <View
+        class="bg-(--pink-ink)"
+        style={{
+          position: "absolute",
+          width: 6,
+          height: 1.5,
+          left: 10,
+          top: 10.3,
+          borderRadius: 1,
+          transform: "rotate(-45deg)",
+        }}
+      />
+    </View>
+  );
+}
 
 export function PencilIcon() {
   return (

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
+    "lint": "eslint .",
     "test": "nsh test $(find tests -type f \\( -name '*.test.tsx' -o -name '*.test.ts' \\) ! -name '*-screenshots.test.tsx' -print | sort) && node --test worker/worker.test.mjs scripts/build.test.mjs scripts/host.test.mjs scripts/source.test.mjs",
     "test:screenshots": "nsh test $(find tests -type f -name '*-screenshots.test.tsx' -print | sort)",
     "typecheck": "nsh check",

@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "lint": "eslint .",
     "generate:types": "node scripts/generated-types.mjs",
     "openapi:check": "node scripts/generated-types.mjs --check"
   },
