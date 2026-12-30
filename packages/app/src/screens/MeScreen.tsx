@@ -110,7 +110,7 @@ export function createMeViews(props: MeScreenProps) {
       return (
         <View
           testID="me-identity-card"
-          class="gap-3.5 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+          class="gap-3.5 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-5 shadow-lift"
           style={{ position: "relative" }}
         >
           {snowCap("festive-snow-cap-me-header", 10, 3)}
@@ -148,7 +148,7 @@ export function createMeViews(props: MeScreenProps) {
     return (
       <View
         testID="me-identity-card"
-        class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+        class="gap-3 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
         style={{ position: "relative" }}
       >
         {snowCap("festive-snow-cap-me-header", 9, 3)}
@@ -191,7 +191,7 @@ export function createMeViews(props: MeScreenProps) {
     return (
       <View
         testID="me-account-card"
-        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
+        class="overflow-hidden rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card shadow-lift"
       >
         <View class="min-h-[64px] flex-row items-center gap-3 px-4 py-3">
           <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft)">
@@ -572,7 +572,7 @@ export function createMeViews(props: MeScreenProps) {
           <View class="w-full gap-3">
             <View
               testID="profile-form"
-              class="rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+              class="rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
             >
               {profileFormFields()}
             </View>
@@ -618,7 +618,10 @@ export function createMeViews(props: MeScreenProps) {
             <CloseIcon />
           </View>
         </View>
-        <View testID="profile-form" class="gap-[18px]">
+        <View
+          testID="profile-form"
+          class="gap-[18px] rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
+        >
           {profileFormFields()}
         </View>
         <View class="flex-row justify-end gap-2.5">
