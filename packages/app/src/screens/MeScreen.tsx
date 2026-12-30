@@ -8,7 +8,7 @@ import type { MeStore } from "../stores";
 import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
 import { screenDialogSnow, screenSnowCap, type SnowDecorationProps } from "./decorations";
-import { CloseIcon, PencilIcon } from "./icons";
+import { GearIcon, InfoIcon, LogoutIcon, MailIcon, PinIcon, CloseIcon, PencilIcon } from "./icons";
 
 export interface MeScreenProps extends SnowDecorationProps {
   store: MeStore;
@@ -110,7 +110,7 @@ export function createMeViews(props: MeScreenProps) {
       return (
         <View
           testID="me-identity-card"
-          class="gap-3.5 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+          class="gap-3.5 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-5 shadow-lift"
           style={{ position: "relative" }}
         >
           {snowCap("festive-snow-cap-me-header", 10, 3)}
@@ -126,14 +126,17 @@ export function createMeViews(props: MeScreenProps) {
               hat={hasDecoration("santa_hat")}
               hatSize={34}
             />
-            <Text
-              testID="me-nickname"
-              role="header"
-              accessibilityLevel={1}
-              class="text-[22px] font-extrabold leading-tight tracking-tight text-foreground"
-            >
-              {name}
-            </Text>
+            <View class="min-w-0 gap-1">
+              <Text
+                testID="me-nickname"
+                role="header"
+                accessibilityLevel={1}
+                class="text-[22px] font-extrabold leading-tight tracking-tight text-foreground"
+              >
+                {name}
+              </Text>
+              <Text class="text-sm font-medium text-(--ink-2)">{cityName()}</Text>
+            </View>
           </View>
           <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
             {bio}
@@ -145,7 +148,7 @@ export function createMeViews(props: MeScreenProps) {
     return (
       <View
         testID="me-identity-card"
-        class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+        class="gap-3 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
         style={{ position: "relative" }}
       >
         {snowCap("festive-snow-cap-me-header", 9, 3)}
@@ -161,14 +164,17 @@ export function createMeViews(props: MeScreenProps) {
             hat={hasDecoration("santa_hat")}
             hatSize={28}
           />
-          <Text
-            testID="me-nickname"
-            role="header"
-            accessibilityLevel={1}
-            class="min-w-0 flex-1 text-xl font-extrabold leading-tight tracking-tight text-foreground"
-          >
-            {name}
-          </Text>
+          <View class="min-w-0 flex-1 gap-1">
+            <Text
+              testID="me-nickname"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-extrabold leading-tight tracking-tight text-foreground"
+            >
+              {name}
+            </Text>
+            <Text class="text-sm font-medium text-(--ink-2)">{cityName()}</Text>
+          </View>
           {editButton}
         </View>
         <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
@@ -185,34 +191,37 @@ export function createMeViews(props: MeScreenProps) {
     return (
       <View
         testID="me-account-card"
-        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
+        class="overflow-hidden rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card shadow-lift"
       >
-        <View class="gap-1 p-4">
-          <View class="flex-row items-center justify-between gap-3">
-            <View class="min-w-0 flex-1 gap-0.5">
-              <Text class="text-xs text-muted-foreground">{ME_COPY.emailLabel}</Text>
-              <Text testID="me-email" class="text-[15px] text-foreground">
-                {profile.email}
-              </Text>
-            </View>
-            <Text
-              testID="me-email-status"
-              class={
-                verified
-                  ? "flex-none rounded-(--radius-chip) bg-(--green-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--green)"
-                  : "flex-none rounded-(--radius-chip) border border-(--amber-border) bg-(--amber-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--amber-ink)"
-              }
-            >
-              {verified ? ME_COPY.verified : ME_COPY.unverified}
+        <View class="min-h-[64px] flex-row items-center gap-3 px-4 py-3">
+          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft)">
+            <MailIcon />
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">{ME_COPY.emailLabel}</Text>
+            <Text testID="me-email" class="text-sm text-muted-foreground">
+              {profile.email}
             </Text>
           </View>
-          <If when={!verified}>
+          <Text
+            testID="me-email-status"
+            class={
+              verified
+                ? "flex-none rounded-(--radius-chip) bg-(--green-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--green)"
+                : "flex-none rounded-(--radius-chip) border border-(--amber-border) bg-(--amber-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--amber-ink)"
+            }
+          >
+            {verified ? ME_COPY.verified : ME_COPY.unverified}
+          </Text>
+        </View>
+        <If when={!verified}>
+          <View class="gap-1 border-t border-(--amber-border) bg-(--amber-soft) px-4 py-3">
             <Text
               testID="me-email-note"
               class={
                 emailNoteIsError()
-                  ? "mt-1.5 text-[13px] leading-snug text-destructive"
-                  : "mt-1.5 text-[13px] leading-snug text-muted-foreground"
+                  ? "text-[13px] leading-snug text-destructive"
+                  : "text-[13px] leading-snug text-(--amber-ink)"
               }
             >
               {emailNoteText()}
@@ -236,16 +245,25 @@ export function createMeViews(props: MeScreenProps) {
                 {verificationLinkLabel()}
               </Text>
             </View>
-          </If>
-        </View>
+          </View>
+        </If>
         <View
           testID="me-city-row"
           role="button"
           onPress={openCityDialog}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
         >
-          <Text class="text-[15px] text-foreground">{ME_COPY.cityLabel}</Text>
-          <Text testID="me-city-value" class="text-[15px] text-(--ink-2)">
+          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--green-soft) bg-(--green-soft)">
+            <PinIcon />
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">{ME_COPY.cityLabel}</Text>
+            <Text class="text-xs text-muted-foreground">{ME_COPY.cityHint}</Text>
+          </View>
+          <Text
+            testID="me-city-value"
+            class="max-w-[42%] text-right text-sm font-medium text-(--ink-2)"
+          >
             {`${cityName()} ▾`}
           </Text>
         </View>
@@ -253,29 +271,61 @@ export function createMeViews(props: MeScreenProps) {
           testID="me-settings-row"
           role="button"
           onPress={() => navigate({ name: "appearance" })}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
         >
-          <Text class="text-[15px] text-foreground">设置</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
+          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft)">
+            <GearIcon />
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">{ME_COPY.settingsLabel}</Text>
+            <Text class="text-xs text-muted-foreground">{ME_COPY.settingsHint}</Text>
+          </View>
+          <Text class="text-xl leading-none text-muted-foreground">›</Text>
         </View>
         <View
           testID="me-about-row"
           role="button"
           onPress={() => navigate({ name: "about" })}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
         >
-          <Text class="text-[15px] text-foreground">关于 GoMate</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
+          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--line-2) bg-(--muted)">
+            <InfoIcon />
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">{ME_COPY.aboutLabel}</Text>
+            <Text class="text-xs text-muted-foreground">{ME_COPY.aboutHint}</Text>
+          </View>
+          <Text class="text-xl leading-none text-muted-foreground">›</Text>
         </View>
         <View
           testID="sign-out"
           role="button"
           onPress={requestSignOut}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--pink)"
+          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--pink)"
         >
-          <Text class="text-[15px] font-semibold text-destructive">{ME_COPY.signOut}</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
+          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--pink) bg-(--pink)">
+            <LogoutIcon />
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm font-semibold text-destructive">{ME_COPY.signOut}</Text>
+            <Text class="text-xs text-muted-foreground">{ME_COPY.signOutHint}</Text>
+          </View>
+          <Text class="text-xl leading-none text-muted-foreground">›</Text>
         </View>
+      </View>
+    );
+  }
+
+  function meAccountSection() {
+    return (
+      <View class="gap-2">
+        <View class="flex-row items-end justify-between gap-3 px-1">
+          <Text class="text-lg font-bold tracking-tight text-foreground">
+            {ME_COPY.accountSectionTitle}
+          </Text>
+          <Text class="text-xs text-muted-foreground">{ME_COPY.accountSectionHint}</Text>
+        </View>
+        {meAccountCard()}
       </View>
     );
   }
@@ -318,7 +368,7 @@ export function createMeViews(props: MeScreenProps) {
         <View testID="me-content" class="w-full gap-4">
           {meIdentityCard()}
           {meLoadState()}
-          <If when={profile !== null}>{meAccountCard()}</If>
+          <If when={profile !== null}>{meAccountSection()}</If>
           <If when={profileError() !== null && !profileEditing()}>
             <Text testID="sign-out-error" class="text-sm text-destructive">
               {profileError() ?? ""}
@@ -332,7 +382,7 @@ export function createMeViews(props: MeScreenProps) {
         <View class="w-[264px] flex-none">{meIdentityCard()}</View>
         <View class="min-w-0 flex-1 gap-4">
           {meLoadState()}
-          <If when={profile !== null}>{meAccountCard()}</If>
+          <If when={profile !== null}>{meAccountSection()}</If>
           <If when={profileError() !== null && !profileEditing()}>
             <Text testID="sign-out-error" class="text-sm text-destructive">
               {profileError() ?? ""}
@@ -522,7 +572,7 @@ export function createMeViews(props: MeScreenProps) {
           <View class="w-full gap-3">
             <View
               testID="profile-form"
-              class="rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+              class="rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
             >
               {profileFormFields()}
             </View>
@@ -568,7 +618,10 @@ export function createMeViews(props: MeScreenProps) {
             <CloseIcon />
           </View>
         </View>
-        <View testID="profile-form" class="gap-[18px]">
+        <View
+          testID="profile-form"
+          class="gap-[18px] rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
+        >
           {profileFormFields()}
         </View>
         <View class="flex-row justify-end gap-2.5">
