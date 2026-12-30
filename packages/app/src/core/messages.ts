@@ -321,7 +321,7 @@ export const EDIT_COPY = {
   loading: "加载中…",
 } as const;
 
-/** Me / profile page (S06/S07), editing and account card (docs/design-profile.md). */
+/** Me / profile page (S06/S07), editing and account card (docs/design/profile.md). */
 export const ME_COPY = {
   editEntry: "编辑资料",
   editPageTitle: "编辑资料",
