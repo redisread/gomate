@@ -5,7 +5,7 @@ import mobileConfig from "../../mobile/nsh.json";
 import webConfig from "../nsh.json";
 
 /**
- * Anti-drift checks for docs/design-warm-theme.md §3.4 / §8: the guest home
+ * Anti-drift checks for docs/design/warm-theme.md §3.4 / §8: the guest home
  * palette stays identical to packages/app/theme.json, and the Web/Mobile app
  * manifests point at the same theme with the same Tailwind shadows.
  * `GUEST_COLORS.focus` is deliberately outside the theme token set.

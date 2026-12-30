@@ -1,6 +1,6 @@
 # 关于我们页（`/about`）设计说明
 
-任务 #95 的「关于我们」应用内页面。设计稿（宽/窄 × 浅/深 + 圣诞皮肤 6 张图）：https://app.notion.com/p/43f0f06d1a7f81aabfb9f1b4c3a8f434?pvs=204 。本机对照稿：`/tmp/steve-footer-design/mock-about.mjs` 与 `about-shots/about-*.png`。2026-12-23 Victor 在 thread `#proj-gomate-rebuild:5723fbee` 确认「安排改造吧」。
+公开静态页面的入口、内容结构、交互和主题约定。
 
 ## 1. 路由与入口
 

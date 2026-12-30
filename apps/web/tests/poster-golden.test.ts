@@ -28,7 +28,7 @@ import fixturesJson from "./poster-golden.fixtures.json";
  * snapshot records layout facts, the drawing ops outside the paper-texture
  * dots and QR module rects (kept as count + digest), plus full-op digests.
  * The fixtures live in `poster-golden.fixtures.json`; update policy is in
- * `docs/design-share-poster.md`.
+ * `docs/design/share-poster.md`.
  */
 
 interface PosterGoldenSnapshot {

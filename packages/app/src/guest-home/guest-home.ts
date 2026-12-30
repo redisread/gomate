@@ -1,5 +1,5 @@
 /**
- * G01 / G01W guest home rules (docs/design-guest-home.md §5–§6):
+ * G01 / G01W guest home rules (docs/design/guest-home.md §5–§6):
  * pure place draw, hot-activity / hot-place ordering, pagination, recent
  * draws in sessionStorage, and the shared visual palette.
  */

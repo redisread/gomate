@@ -18,7 +18,7 @@ import {
  * Browser back/forward between two selected places (same list key → only the
  * detail pane reloads) shares `follow` → `navigate` with links; the headless
  * engine has no browser history, so that path is checked on preview with a
- * real browser (docs/design-places-desktop.md §4).
+ * real browser (docs/design/places-desktop.md §4).
  */
 
 const CITY_SZ = { id: "city-sz", name: "深圳" };

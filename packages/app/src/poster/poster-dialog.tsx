@@ -3,7 +3,7 @@
  * export actions the current platform supports (save / share / copy), plus
  * generation loading, an error with retry, and per-action status copy.
  *
- * Frozen surface (task #85, `docs/design-share-poster.md`): the dialog is the
+ * Frozen surface (task #85, `docs/design/share-poster.md`): the dialog is the
  * fixed warm poster preview/export shell — it does not read the runtime theme,
  * dark mode or Christmas campaign, and gets no platform/theme branches here.
  * Platform capability differences live in the `poster-export-*.ts` adapters;

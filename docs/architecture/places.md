@@ -19,4 +19,4 @@ Web Worker 提供同源 `/map` 页面和 `/map/tiles/{z}/{x}/{y}.pbf`、`/map/fo
 - 例行下架将地点从新发现和新活动选择中移除，不硬删、不关闭已有活动。
 - 草稿只有在从未发布且无引用时才能删除。
 
-详见[API 契约](../api-contract-phase1.md)和[地点页设计](../design-places-desktop.md)。
+详见[API 契约](../api-contract-phase1.md)和[地点页设计](../design/places-desktop.md)。

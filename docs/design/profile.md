@@ -1,8 +1,6 @@
 # GoMate「我的」个人资料页设计说明（v2：只读资料页 + 独立编辑态 + 账号设置）
 
-状态：已与 Victor 确认（2026-12-20，线程 `#proj-gomate-rebuild:ed0dbbdd` msg `e261c949`「OK，就这样改吧」），实现任务 `#proj-gomate-rebuild:#35`（Bob）。作者：Steve（设计/评审）。调研：卢曼 `reports/gomate-profile-ui-20261220/research-edit-pattern.md`（9 个产品 + Apple HIG / NN/g / Carbon）。
-
-线框：`/tmp/steve-me-mock/v2.html`、`flow.html`（本机静态示意）；流程 4 格 + 宽窗只读 + 宽窗编辑弹层 3 张图见线程 msg `2924b25b`。
+本文件描述「我的」资料页的只读结构、编辑态、账号设置和验收要求。
 
 ## 1. 决策与范围
 
@@ -135,7 +133,7 @@
 
 ## 7. 视觉 token
 
-沿用 `docs/design-warm-theme.md` 与 `packages/app/theme.json`：卡片 `bg-card border border-border rounded-(--radius-card) shadow-card`；次按钮胶囊 `border-[1.5px] border-border bg-card text-(--ink-2)`；主按钮琥珀胶囊 `bg-primary text-primary-foreground shadow-amber`；分隔线 `border-(--line-2)`；未验证胶囊 `amber-soft / amber-ink / amber-border`；已验证与成功 `green-soft / green`；危险文字 `text-destructive`；链接与强调小字 `text-(--amber-ink)`（**不用** `text-primary` 作小字）；toast 底色 `#2B241A` + 奶油字。所有可点元素 ≥44px 触达与按下反馈；焦点可见。
+沿用 `docs/design/warm-theme.md` 与 `packages/app/theme.json`：卡片 `bg-card border border-border rounded-(--radius-card) shadow-card`；次按钮胶囊 `border-[1.5px] border-border bg-card text-(--ink-2)`；主按钮琥珀胶囊 `bg-primary text-primary-foreground shadow-amber`；分隔线 `border-(--line-2)`；未验证胶囊 `amber-soft / amber-ink / amber-border`；已验证与成功 `green-soft / green`；危险文字 `text-destructive`；链接与强调小字 `text-(--amber-ink)`（**不用** `text-primary` 作小字）；toast 底色 `#2B241A` + 奶油字。所有可点元素 ≥44px 触达与按下反馈；焦点可见。
 
 ## 8. 不改动与接口确认
 
@@ -164,9 +162,4 @@
 
 ## 10. 范围外（本期不做）
 
-改邮箱/密码、注销账号、隐私条款、性别字段的任何后端改动、验证邮件冷却的跨页面持久化。头像上传/更换已在后续版本实现，详见 `docs/design-default-avatar.md` 与当前 `MeScreen`。深色模式已由外观偏好支持。系统浏览器返回键在编辑态的拦截（Web 端依赖宿主 history，不在本期）仍列为后续增强；当前编辑态用页内「取消」/关闭退出。
-
-## 11. 交接
-
-- 实现任务：`#proj-gomate-rebuild:#35`（Bob）：当前实现分布在 `packages/app/src/screens/MeScreen.tsx`、`packages/app/src/screens/ShellScreen.tsx`、`packages/app/src/screens/DialogsScreen.tsx`、`packages/app/src/app/app-controller.tsx`、`packages/app/src/core/messages.ts`、`packages/app/src/app/api.ts`、`packages/app/src/appearance/warm-ui.tsx` 与 `apps/web/tests/`，并同步 `docs/design-warm-theme.md` §5「我的」行。旧版集中在 `App.tsx` 的函数名仅保留为历史实现线索。
-- 流程：分支 `agent/bob/profile-page` → Stamp PR → Steve CR/approve/merge → Bob 重部署 preview → Steve 验收 → Victor 体验后决定正式部署。
+改邮箱/密码、注销账号、隐私条款、性别字段的任何后端改动、验证邮件冷却的跨页面持久化。头像上传/更换已在后续版本实现，详见 `docs/design/default-avatar.md` 与当前 `MeScreen`。深色模式已由外观偏好支持。系统浏览器返回键在编辑态的拦截（Web 端依赖宿主 history，不在本期）仍列为后续增强；当前编辑态用页内「取消」/关闭退出。

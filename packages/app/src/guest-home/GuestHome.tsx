@@ -1,5 +1,5 @@
 /**
- * G01 / G01W guest home (docs/design-guest-home.md): the unauthenticated
+ * G01 / G01W guest home (docs/design/guest-home.md): the unauthenticated
  * `/` and `/discover` landing page. Warm "周末号外" styling, place draw,
  * hot activities / places, and the sign-in / sign-up entry points.
  */

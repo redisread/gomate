@@ -1,5 +1,5 @@
 /**
- * Shared warm "周末号外" UI pieces (docs/design-warm-theme.md §3.4, §4.8):
+ * Shared warm "周末号外" UI pieces (docs/design/warm-theme.md §3.4, §4.8):
  * the brand mark, the deterministic gradient place cover, and the shadow /
  * focus / press style constants shared by the guest home and the signed-in
  * app. Extracted from GuestHome so both surfaces render identically.

@@ -1,5 +1,5 @@
 /**
- * About page (`/about`, docs/design-about.md): a public, static page reachable
+ * About page (`/about`, docs/design/about.md): a public, static page reachable
  * from the wide guest-home footer and by direct link. It adapts to narrow and
  * wide layouts, follows the active theme and shows the festive snow drift at
  * the bottom when the Christmas skin is on.
