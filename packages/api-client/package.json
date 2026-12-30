@@ -9,7 +9,12 @@
     "openapi:check": "node scripts/generated-types.mjs --check"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./trpc": "./src/trpc.ts"
+  },
+  "dependencies": {
+    "@gomate/api-contract": "workspace:*",
+    "@trpc/client": "11.37.2"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0"

@@ -11,6 +11,7 @@
  */
 
 export type * from "./types";
+export { createTrpcClient, type GoMateTrpcClient, type TrpcClientOptions } from "./trpc";
 
 export interface ProblemIssue {
   path: string;

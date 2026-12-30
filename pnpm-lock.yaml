@@ -38,9 +38,15 @@ importers:
       '@better-auth/oauth-provider':
         specifier: 1.7.31
         version: 1.7.31(@better-auth/core@1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(better-auth@1.7.31(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10))(vitest@5.0.5(@types/node@24.19.2)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))
+      '@gomate/api-contract':
+        specifier: workspace:*
+        version: link:../../packages/api-contract
       '@hono/zod-openapi':
         specifier: 1.6.3
         version: 1.6.3(hono@5.0.3)(zod@4.6.7)
+      '@trpc/server':
+        specifier: 11.37.2
+        version: 11.37.2(@types/ws@8.5.10)(typescript@6.0.3)
       '@winkfold/avatars':
         specifier: 2.5.0
         version: 2.5.0
@@ -108,10 +114,26 @@ importers:
         version: 4.176.0(@types/node@26.6.12)(vitest@5.0.5(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   packages/api-client:
+    dependencies:
+      '@gomate/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
+      '@trpc/client':
+        specifier: 11.37.2
+        version: 11.37.2(@trpc/server@11.37.2(@types/ws@8.5.10)(typescript@5.9.3))(typescript@5.9.3)
     devDependencies:
       openapi-typescript:
         specifier: 7.13.0
         version: 7.13.0(typescript@5.9.3)
+
+  packages/api-contract:
+    dependencies:
+      '@trpc/server':
+        specifier: 11.37.2
+        version: 11.37.2(@types/ws@8.5.10)(typescript@6.0.3)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/app:
     dependencies:
@@ -1081,6 +1103,33 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@trpc/client@11.37.2':
+    resolution: {integrity: sha512-OjypqhC9UFWAKAkZ0uLHNlnNti7bsClL0rJJb6YAz6igwLY1hWFhCxA81Cf/YIpLjy7L1MlpuwtW164UDxhrnA==}
+    peerDependencies:
+      '@trpc/server': 11.37.2
+      typescript: '>=5.7.2'
+
+  '@trpc/server@11.37.2':
+    resolution: {integrity: sha512-JiDQhI5lFWBf2x0uBEVFrKCLaaBGMSCBgM92SCOWH11SHcfw57Uh8GUpV9veYQ7r7y17lrIxOachtxE3kPZt5A==}
+    peerDependencies:
+      '@types/aws-lambda': '*'
+      '@types/express': '*'
+      '@types/ws': '*'
+      fastify: '*'
+      next: '*'
+      typescript: '>=5.7.2'
+    peerDependenciesMeta:
+      '@types/aws-lambda':
+        optional: true
+      '@types/express':
+        optional: true
+      '@types/ws':
+        optional: true
+      fastify:
+        optional: true
+      next:
+        optional: true
 
   '@turbo/darwin-64@2.11.17':
     resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
@@ -3224,6 +3273,23 @@ snapshots:
   '@speed-highlight/core@1.2.24': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@trpc/client@11.37.2(@trpc/server@11.37.2(@types/ws@8.5.10)(typescript@5.9.3))(typescript@5.9.3)':
+    dependencies:
+      '@trpc/server': 11.37.2(@types/ws@8.5.10)(typescript@5.9.3)
+      typescript: 5.9.3
+
+  '@trpc/server@11.37.2(@types/ws@8.5.10)(typescript@5.9.3)':
+    dependencies:
+      typescript: 5.9.3
+    optionalDependencies:
+      '@types/ws': 8.5.10
+
+  '@trpc/server@11.37.2(@types/ws@8.5.10)(typescript@6.0.3)':
+    dependencies:
+      typescript: 6.0.3
+    optionalDependencies:
+      '@types/ws': 8.5.10
 
   '@turbo/darwin-64@2.11.17':
     optional: true
