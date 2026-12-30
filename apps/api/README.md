@@ -15,7 +15,7 @@ GoMate 后端：TypeScript + Hono Worker + D1（权威存储），配合 R2（�
 
 ## 预览部署（仅 preview 绑定，不碰生产）
 
-同仓 PR 通过 `check` 并获 `preview` 环境审批后，串行部署预览 API 和 Web，核对提交号并在 PR 记录共享地址。后续 PR 会覆盖它。fork PR 仅校验。D1 迁移须另行授权和执行。
+预览通过独立的 `Deploy Preview` workflow 按需触发。给同仓 PR 添加 `preview` label，或手动运行 workflow 并指定 ref，获 `preview` 环境审批后串行部署预览 API 和 Web，核对提交号并在 PR 记录共享地址。新预览会覆盖共享环境中的旧预览。fork PR 只运行主 CI 校验。D1 迁移须另行授权和执行。
 
 CI 不可用时的手动命令（回退，以及迁移/secret 维护）：
 

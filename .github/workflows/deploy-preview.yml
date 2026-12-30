@@ -1,0 +1,121 @@
+name: Deploy Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch, or tag to deploy to the shared preview
+        required: true
+        default: main
+        type: string
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-preview:
+    name: deploy preview (API -> Web)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       ((github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+        (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'preview'))))
+    environment: preview
+    concurrency:
+      group: deploy-preview
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          setup-nsh: true
+          components: web
+
+      - name: Record checked-out revision
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build web
+        env:
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
+        run: pnpm --filter @gomate/web run build
+
+      - name: Deploy preview API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
+        run: |
+          set -o pipefail
+          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc --var "RELEASE_VERSION:dev" --var "RELEASE_COMMIT:$RELEASE_COMMIT" 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
+
+      - name: Deploy preview Web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          pnpm --filter @gomate/web exec wrangler deploy --env preview --config wrangler.jsonc 2>&1 | tee "$RUNNER_TEMP/deploy-web.log"
+
+      # Poll for up to 90 seconds while routes propagate. Every preview endpoint,
+      # including the legacy workers.dev fallback entry points, must pass.
+      - name: Self-check preview deployment
+        env:
+          RELEASE_VERSION: dev
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
+        run: node .github/scripts/smoke.mjs preview
+
+      - name: Write deployment summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
+        run: |
+          {
+            echo "## Preview deployment"
+            echo ""
+            echo "- Commit: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${RELEASE_COMMIT}"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Job result: ${JOB_STATUS}"
+            echo "- API preview: https://api-preview.gomate.live/healthz"
+            echo "- Web preview: https://web-preview.gomate.live/"
+            for app in api web; do
+              log="$RUNNER_TEMP/deploy-${app}.log"
+              if [ -f "$log" ]; then
+                versions="$(grep -iEo 'Version ID: *[0-9a-f-]+' "$log" | sed -E 's/^[Vv]ersion ID: *//' | sort -u | tr '\n' ' ')"
+                echo "- ${app} preview Version ID: ${versions:-not reported}"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  preview-comment:
+    needs: deploy-preview
+    if: >-
+      needs.deploy-preview.result == 'success' &&
+      github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Link the checked shared preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REVISION: ${{ needs.deploy-preview.outputs.revision }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "共享预览已通过冒烟检查（${REVISION:0:8}）。[Web](https://web-preview.gomate.live) · [API](https://api-preview.gomate.live/healthz) · [运行记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)。后续预览会覆盖此环境。"

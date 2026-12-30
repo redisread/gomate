@@ -5,7 +5,7 @@
 | 入口 | 检查与目标 | 版本记录 |
 | --- | --- | --- |
 | fork PR | 只运行检查 | 无 |
-| 同仓 PR | `changes`、`workspace`、按需 `native` 汇总为 `check`。审批 `preview` 后更新共享环境，先 API 后 Web | `dev` 和本次 PR 合并测试提交，评论附共享地址 |
+| 同仓 PR | `changes`、`workspace`、按需 `native` 汇总为 `check`。给 PR 添加 `preview` label 或手动触发 `Deploy Preview` 后，再审批 `preview` 环境并更新共享环境，先 API 后 Web | `dev` 和本次预览提交，评论附共享地址 |
 | 合入 `main` | `Release` 调用 workspace CI 和发布前检查，跳过依赖公开 macOS runner 的 native job，按改动选择生产 Worker，无第二次人工审批 | 每条线首次为 `0.1.0`，之后默认 patch 加一 |
 | 手动 `Release` | 在 `main` 选择 `api`、`web` 或 `both`，指定 patch、minor 或 major，执行 workspace CI 和发布前检查 | 从各自最新的已发布稳定版本递增 |
 | 手动 `Release` | 在 `main` 选择组件，可填已发布的 `api-v0.1.0`、`web-v0.1.0` 或按 API 在前填写 `api-v0.1.0,web-v0.1.0` | 填写版本增量时创建新发布，留空时恢复旧版本 |
@@ -25,8 +25,8 @@ PR 校验仍按改动范围运行 native job 并将其纳入 `check`。`main` �
 
 ## 权限和发布前检查
 
-- 保护 `main`，要求经 PR、独立批准、对话解决和 `check` 成功。发布和回滚都从 `main` 启动。允许工作流创建 `api-v*` 和 `web-v*`，限制改写和删除。检查主分支 CI 前不要通过管理员方式跳过保护。
-- 在 `preview`、`production` 和 `production-web` 各自配置 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`，从仓库级移除。两个生产环境只允许 `main`。`preview` 需要审批，审批前检查本次提交、安装脚本、Worker 和工作流。尽量分别使用最小权限令牌。共享预览可能已被其他 PR 覆盖，验收时核对提交号。
+- 保护 `main`，要求经 PR、独立批准、对话解决和 `check` 成功。`deploy preview` 是按需验收 workflow，不作为每个 PR 的合并门禁。发布和回滚都从 `main` 启动。允许工作流创建 `api-v*` 和 `web-v*`，限制改写和删除。检查主分支 CI 前不要通过管理员方式跳过保护。
+- 在 `preview`、`production` 和 `production-web` 各自配置 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`，从仓库级移除。两个生产环境只允许 `main`。`preview` 只在手动触发或 PR 带有 `preview` label 时运行，并需要审批。审批前检查本次提交、安装脚本、Worker 和工作流。尽量分别使用最小权限令牌。共享预览可能已被其他 PR 覆盖，验收时核对提交号。
 - `production` 另需支持 D1 迁移查询、Time Travel 和导出的 secret `D1_BACKUP_TOKEN`，以及由运维离线保管私钥对应的 age 公钥变量 `D1_BACKUP_RECIPIENT`。调用 reusable workflow 时必须显式使用 `secrets: inherit`，否则下游 `deploy-worker.yml` 读不到环境 secret。CI 校验官方 age 1.4.0 的 SHA-256，支持混合公钥。不要把私钥放入 Actions。
 - API 的兼容声明应列明最低可用的 Web 和客户端版本、兼容截止日。Web 应注明兼容 API 范围。仅自动发布向后兼容的变更。必要时在合入前调整发布说明和兼容策略，确保旧客户端和旧 API 仍可使用。
 
