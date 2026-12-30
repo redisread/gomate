@@ -12,7 +12,7 @@
 
 | 入口 | 谁用 | 认证 | 说明 |
 |---|---|---|---|
-| 公网 API 域 `/v1/*` | 桌面 / 手机（原生） | `Authorization: Bearer <token>`；公开读匿名 | 不解释浏览器 Cookie。 |
+| 公网 API 域 `/v1/*` | iOS / Android（原生） | `Authorization: Bearer <token>`；公开读匿名 | 不解释浏览器 Cookie。 |
 | Web 入口（仅 Service Binding 可达） | `gomate-v2-web` 同源代理 | `HttpOnly; Secure; SameSite=Lax` Cookie；公开读匿名 | 只有这个入口设置/清除 Cookie；**依赖 Cookie 的浏览器写请求**（含登录/注册/同意等 `/v1/auth/*` 与业务写）校验 `Origin` 属于应用域，缺失或不符 → 403 `origin_not_allowed`。**豁免**：`POST /v1/auth/oauth2/token`、`POST /v1/auth/oauth2/revoke` 不使用 Cookie，由 PKCE / refresh token / `client_id` 认证（原生公共客户端），不校验 `Origin`。 |
 | `/.well-known/*` | 两端 | 无 | 进 Worker 后分流：授权发现路径（`/.well-known/oauth-authorization-server`、`/.well-known/oauth-authorization-server/v1/auth`）转发到 API；域关联文件（`apple-app-site-association`、`assetlinks.json`）由 Worker 从静态资产按精确 URL 直接返回（不重定向）。 |
 
@@ -176,7 +176,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 头像说明（#51 / #54）：
 
-- **元数据剥离端到端**：Web 端客户端选图后用 canvas 重编码为 PNG ≤512px（NSH 0.11.0 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），正常路径上传的是无元数据的新图；NSH 原生宿主（iOS/Android/桌面）的 canvas `drawImage` 异步加载图片，紧随其后的 `convertToBlob` 会产出全透明的空画布，因此原生端不走 canvas，直接上传 `Picker.pickImages` 的输出（原生 picker 已按 `maxDimension: 512, quality: 0.85, format: "compatible"` 缩放转码），无头测试环境的 canvas 不可用也同样回退原字节；这两条路径由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
+- **元数据剥离端到端**：Web 端客户端选图后用 canvas 重编码为 PNG ≤512px（NSH 0.11.0 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），正常路径上传的是无元数据的新图；NSH 原生宿主（iOS/Android）的 canvas `drawImage` 异步加载图片，紧随其后的 `convertToBlob` 会产出全透明的空画布，因此原生端不走 canvas，直接上传 `Picker.pickImages` 的输出（原生 picker 已按 `maxDimension: 512, quality: 0.85, format: "compatible"` 缩放转码），无头测试环境的 canvas 不可用也同样回退原字节；这两条路径由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
 - **头像 URL 展开范围（#54）**：`expandMediaUrl` 展开两类本服务相对路径：合法的 `/v1/media/<key>`（拒绝 `..`、空段、查询/片段）与严格匹配 `/v1/avatars/<seed>.svg`（与 `GET /v1/avatars/{seed}.svg` 同一 seed 规则，拒绝 `..`、空段、查询/片段、非法 seed 与大小写外字符）。`expandMediaJson` 对 `avatar_url`/`image`/`picture` 字段递归展开，覆盖 `/v1/me`、`get-session`、OAuth userinfo `picture`、活动 host/members、消息 sender/peer、通知、屏蔽列表等全部 DTO；外链 `avatar_url`、`data:`、协议相对 URL、非法路径与 `null` 均原样返回。`GET /v1/avatars/...` 未改动。
 - **随机生成头像（#54）**：编辑资料页「随机生成头像」/「换一个」在客户端生成 32 位小写字母数字 seed 并直接预览 `GET /v1/avatars/<seed>.svg`（不调接口、不计节流）；保存时 `POST /v1/me/avatar/generated`，成功后 `avatar_url` 为绝对 URL。头像草稿互斥：照片草稿、随机 seed 草稿、恢复默认草稿；保存优先级 照片 > 随机 > 恢复默认。「恢复默认头像」在已保存头像非默认（含上传头像与随机头像）或存在任意头像草稿时可见；若已保存头像本身是默认（`avatar_url: null`），清空草稿后保存只提交其他资料改动，不发送 `DELETE`。
 - **OAuth/登录不覆盖头像**：本服务未配置第三方 social provider，`accountLinking.updateUserInfoOnLink` 未开启；邮箱密码 sign-up/sign-in 与 OAuth 2.1 authorize/consent/token 流程均不写 `users.image`，已设自定义头像在再次登录后保持（有测试覆盖）。`GET /v1/auth/oauth2/userinfo` 的 `picture` 字段若返回相对路径，由 Web 入口同一响应包装按 origin 展开（与 `image`/`avatar_url` 一致）；当前阶段客户端不请求 `openid` scope，该端点仍返回 400 `invalid_scope`（§8）。
@@ -520,7 +520,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ---
 
-## 6. 维护后台（`role=admin`，桌面内部工作台 Phase 1 最小集）
+## 6. 维护后台（`role=admin`，宽屏 Web 内部工作台 Phase 1 最小集）
 
 均需登录且 `role=admin`（否则 403 `forbidden`）；后台角色不成为同行者。
 
@@ -571,7 +571,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ## 8. 原生登录 OAuth 2.1（token 兼容契约）
 
-**2026-12-20 更新（原生 App 内登录）**：原生端（iOS / 桌面）的登录/注册改为 App 内邮箱密码直连公开 API：`POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，校验通过后直接签发与本节同一体系的 opaque access token + refresh token（格式、哈希、`client_id=gomate-native`、TTL 与 refresh 轮换/撤销行为不变，详见「原生账号动作」）。OAuth provider、token、revoke 和发现端点继续作为原生 token 兼容契约，浏览器 `/login?oauth_query` → `/consent` 前端链路已下线。公开 API 仍不暴露其余 `/v1/auth/*`（404）。
+**2026-12-20 更新（原生 App 内登录）**：原生端（iOS / Android）的登录/注册改为 App 内邮箱密码直连公开 API：`POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，校验通过后直接签发与本节同一体系的 opaque access token + refresh token（格式、哈希、`client_id=gomate-native`、TTL 与 refresh 轮换/撤销行为不变，详见「原生账号动作」）。OAuth provider、token、revoke 和发现端点继续作为原生 token 兼容契约，浏览器 `/login?oauth_query` → `/consent` 前端链路已下线。公开 API 仍不暴露其余 `/v1/auth/*`（404）。
 
 依据 #10 调研（2026-12-19，卢曼）与 @Steve 对齐结论：服务端用 Better Auth 1.7 官方 `@better-auth/oauth-provider`（1.7.31），baseURL = 应用域 origin，basePath = `/v1/auth`；**OAuth 端点全在应用域（gomate-v2-web）**，由 Web Worker 原样代理（`redirect: "manual"`，保留 `Set-Cookie`）；**API 域不暴露 `/v1/auth/*`（直接 404）**，只承接业务路由与 Bearer opaque。
 
@@ -589,7 +589,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - **业务 API 校验 opaque bearer（每个私有请求）**：按同哈希查 `oauthAccessToken`，并校验 `expiresAt`、`revoked`、客户端 `disabled`、`sessionId` 仍有效且未过期、**`user.status = 'active'`（插件本身不查，API 必须查）**，再按领域关系判资格。停用/登出/撤销在下一次请求生效；JWT 不作为放行依据。
 - Web 页：当前仅保留普通邮箱登录/注册、`?next=` 回跳、邮箱验证和密码重置。早期浏览器 OAuth 的 `/login?oauth_query` → `/consent` 前端链路已下线。
 - OAuth 端点错误体为 RFC 6749 §5.2 `{"error","error_description"}`，**不是** Problem Details，不改写；产品业务路由仍用 §0.3。
-- 客户端：access token 只放内存；refresh token 进自建 keychain nshm（`SecureStore.get/set/delete`）；登出先 `/oauth2/revoke` 再删 keychain；桌面等待浏览器授权界面必须提供 Cancel。
+- 客户端：access token 只放内存；refresh token 进自建 keychain nshm（`SecureStore.get/set/delete`）；登出先 `/oauth2/revoke` 再删 keychain；浏览器授权兼容页面必须提供 Cancel。
 - 增量 schema：插件新增 7 张表（`oauthClient`、`oauthAccessToken`、`oauthRefreshToken`、`oauthConsent`、`oauthResource`、`oauthClientResource`、`oauthClientAssertion`），不改 `users/accounts/sessions/verifications` 四表、不改 `users.id`；账号注销流程须先删 OAuth 相关行（外键 restrict）。
 - 部署要点（#6/#7 验收）：`baseURL` 为应用域；Service Binding 原样转发 `Request` 并 `redirect: "manual"`；不跨域 Cookie（host-only，`HttpOnly; Secure; SameSite=Lax`）；`trustedOrigins` 由 baseURL 覆盖，不开 `crossSubDomainCookies`。
 - 本节中 Better Auth 插件的行为（opaque token 存储与校验、7 张增量表、refresh 轮换、无 `openid` 时 `userinfo` 行为）以 #6 在 preview 实测为准；实测与本节不符时先改本节再改实现。

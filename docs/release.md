@@ -15,13 +15,13 @@
 
 PR 校验仍按改动范围运行 native job 并将其纳入 `check`。`main` 发布与手动 `Release` 通过 `native: false` 跳过这个公开 macOS runner 依赖，native 覆盖由 PR 和 nightly 工作流承担。
 
-`apps/api` 和 `packages/api-client/contract` 影响 API。`apps/web`、`packages/app` 和 `packages/api-client` 影响 Web。根依赖、锁文件、工作区或共享 TypeScript 配置变更会选中两端。桌面端 CI 和 `app-v*` 桌面打包当前暂停，后续单独恢复。推送 tag 不会触发 Worker 部署。
+`apps/api` 和 `packages/api-client/contract` 影响 API。`apps/web`、`packages/app` 和 `packages/api-client` 影响 Web。根依赖、锁文件、工作区或共享 TypeScript 配置变更会选中两端。推送 tag 不会触发 Worker 部署。
 
 ## 客户端打包 Release
 
 推送 `app-vX.Y.Z` 或 `app-vX.Y.Z-rc.N` tag 会启动 `.github/workflows/release-app.yml`。工作流先确认 tag 格式和提交属于 `main` 历史，再调用全量 CI。当前只并行打包 Android 和 iOS，均使用 `nsh package --app-version` 和 `--build` 注入版本信息，不修改源文件中的版本号。
 
-产物为 Android APK 和 iOS unsigned `.app` 归档，并附 `SHA256SUMS`。Android 工具链要求 APK 有签名，使用 NSH 默认 debug key，Release notes 和产物说明均标注未使用生产签名。iOS 不传签名参数。发布只在两个移动端构建和 checksum 校验均成功后执行，先创建 draft，再转为正式 Release。带 prerelease 后缀的 tag 创建 prerelease，所有 app Release 都显式关闭 Latest。构建失败或正式化失败时保留 draft 状态，不会创建生产 Worker 发布。桌面端 CI 和打包恢复后再扩展产物矩阵。
+产物为 Android APK 和 iOS unsigned `.app` 归档，并附 `SHA256SUMS`。Android 工具链要求 APK 有签名，使用 NSH 默认 debug key，Release notes 和产物说明均标注未使用生产签名。iOS 不传签名参数。发布只在两个移动端构建和 checksum 校验均成功后执行，先创建 draft，再转为正式 Release。带 prerelease 后缀的 tag 创建 prerelease，所有 app Release 都显式关闭 Latest。构建失败或正式化失败时保留 draft 状态，不会创建生产 Worker 发布。
 
 ## 权限和发布前检查
 

@@ -22,6 +22,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder"] }
 objc2-photos = { version = "0.3.2", default-features = false, features = ["std", "PHPhotoLibrary", "PHAssetCreationRequest", "PHAssetChangeRequest", "PHChangeRequest", "PhotosTypes", "block2", "dispatch2"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework = { version = "3.7", default-features = false }
+
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"
 android-native-keyring-store = "2"

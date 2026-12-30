@@ -172,7 +172,7 @@ fn check_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
 mod keychain {
     use super::check_key;
     use crate::SERVICE;
@@ -261,7 +261,11 @@ mod keychain {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "android",
+    all(test, target_os = "macos")
+)))]
 mod keychain {
     use super::check_key;
 
@@ -294,7 +298,7 @@ mod tests {
         assert!(check_key("bad\nkey").is_err());
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
     #[test]
     fn keychain_roundtrip_missing_and_idempotent_delete() {
         // A per-run account so parallel runs or earlier failures never collide.

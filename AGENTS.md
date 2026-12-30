@@ -17,7 +17,7 @@
 ## 工作区约定
 
 - 包归属：`apps/api`（Hono Worker）、`apps/web` / `apps/mobile`（宿主与平台 adapter）、`packages/app`（共享 NSH TSX 界面与流程）、`packages/api-client`（OpenAPI 快照、生成类型与薄 HTTP 客户端）。
-- 依赖方向：三个客户端入口 → `packages/app`、`packages/api-client`；`packages/app` → `packages/api-client`。客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
+- 依赖方向：`apps/web` 与 `apps/mobile` 两个客户端入口 → `packages/app`、`packages/api-client`；`packages/app` → `packages/api-client`。客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
 - 界面按「是否平台相关」分目录，不按端分目录；不要为某一端复制 UI。
 - 分享海报渲染器是冻结区（任务 #85）：固定暖色「号外头版」品牌样式，不读运行时主题/深色/圣诞换色，不在 `poster-layout.ts` / `poster-canvas.ts` / `poster-dialog.tsx` 新增平台或主题分支；新平台只改 `poster-export-*.ts` 适配层；新视觉/布局需求先评审。改动前先读 `docs/design/share-poster.md`，并同步更新 golden 快照。
 - 契约先行：接口变更同步更新 `packages/api-client/contract/openapi.json`、客户端与共享夹具；由后端 schema 导出，不手改生成类型、不依赖后端源码。
