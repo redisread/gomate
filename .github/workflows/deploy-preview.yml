@@ -9,14 +9,10 @@ on:
         default: main
         type: string
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
-
-concurrency:
-  group: deploy-preview
-  cancel-in-progress: true
 
 jobs:
   deploy-preview:
@@ -24,9 +20,13 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' &&
-       github.event.label.name == 'preview' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       ((github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+        (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'preview'))))
     environment: preview
+    concurrency:
+      group: deploy-preview
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -57,9 +57,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
         run: |
           set -o pipefail
-          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc --var "RELEASE_VERSION:dev" --var "RELEASE_COMMIT:${{ steps.revision.outputs.sha }}" 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
+          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc --var "RELEASE_VERSION:dev" --var "RELEASE_COMMIT:$RELEASE_COMMIT" 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
 
       - name: Deploy preview Web
         env:
@@ -81,11 +82,12 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          RELEASE_COMMIT: ${{ steps.revision.outputs.sha }}
         run: |
           {
             echo "## Preview deployment"
             echo ""
-            echo "- Commit: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${{ steps.revision.outputs.sha }}"
+            echo "- Commit: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${RELEASE_COMMIT}"
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "- Job result: ${JOB_STATUS}"
             echo "- API preview: https://api-preview.gomate.live/healthz"
