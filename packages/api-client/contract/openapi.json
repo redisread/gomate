@@ -761,7 +761,19 @@
           },
           "tags": {
             "items": {
-              "$ref": "#/components/schemas/Tag"
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
             },
             "type": "array"
           }

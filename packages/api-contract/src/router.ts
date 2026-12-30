@@ -1,6 +1,14 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { ActivityPublicSchema, ActivityTypeSchema, MeSchema } from "./schemas";
+import {
+  ActivityDetailSchema,
+  ActivityPublicSchema,
+  ActivityTypeSchema,
+  CitySchema,
+  LocationPublicSchema,
+  MeSchema,
+  TagSchema,
+} from "./schemas";
 
 const ActivitiesListInputSchema = z.object({
   cityId: z.string().optional(),
@@ -16,11 +24,41 @@ const ActivitiesListOutputSchema = z.object({
   next_cursor: z.string().nullable(),
 });
 
+const CatalogListOutputSchema = z.object({
+  items: z.array(CitySchema),
+});
+const TagsListOutputSchema = z.object({
+  items: z.array(TagSchema),
+});
+const LocationsListInputSchema = z.object({
+  cityId: z.string().optional(),
+  q: z.string().optional(),
+  type: ActivityTypeSchema.optional(),
+  tagIds: z.array(z.string()).default([]),
+  hasOpen: z.boolean().default(false),
+  limit: z.number().int().min(1).max(50).default(20),
+  cursor: z.string().nullable().default(null),
+});
+const LocationsListOutputSchema = z.object({
+  items: z.array(LocationPublicSchema),
+  next_cursor: z.string().nullable(),
+});
+const IdInputSchema = z.object({ id: z.string().min(1) });
+
 export type Me = z.infer<typeof MeSchema>;
 export type ActivityPublic = z.infer<typeof ActivityPublicSchema>;
+export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
+export type City = z.infer<typeof CitySchema>;
+export type Tag = z.infer<typeof TagSchema>;
+export type LocationPublic = z.infer<typeof LocationPublicSchema>;
 export type ActivitiesListInput = z.infer<typeof ActivitiesListInputSchema>;
 export type ActivitiesList = {
   items: ActivityPublic[];
+  next_cursor: string | null;
+};
+export type LocationsListInput = z.infer<typeof LocationsListInputSchema>;
+export type LocationsList = {
+  items: LocationPublic[];
   next_cursor: string | null;
 };
 
@@ -28,10 +66,16 @@ export interface ApiContractContext {
   requestId: string;
   userId: string | null;
   meGet: () => Promise<Me>;
+  catalogCities: () => Promise<{ items: City[] }>;
+  catalogTags: () => Promise<{ items: Tag[] }>;
   activitiesList: (input: ActivitiesListInput) => Promise<ActivitiesList>;
+  activitiesGet: (id: string, viewerId: string | null) => Promise<ActivityDetail>;
+  locationsList: (input: LocationsListInput) => Promise<LocationsList>;
+  locationsGet: (id: string) => Promise<LocationPublic>;
 }
 
 const t = initTRPC.context<ApiContractContext>().create({
+  isDev: false,
   errorFormatter({ shape, error, ctx }) {
     const details = problemDetails(error, ctx?.requestId ?? "req_unknown");
     return {
@@ -59,11 +103,33 @@ export const appRouter = t.router({
   me: t.router({
     get: protectedProcedure.output(MeSchema).query(({ ctx }) => ctx.meGet()),
   }),
+  catalog: t.router({
+    cities: t.procedure.output(CatalogListOutputSchema).query(({ ctx }) => ctx.catalogCities()),
+    tags: t.procedure.output(TagsListOutputSchema).query(({ ctx }) => ctx.catalogTags()),
+  }),
   activities: t.router({
     list: t.procedure
       .input(ActivitiesListInputSchema)
       .output(ActivitiesListOutputSchema)
       .query(({ ctx, input }) => ctx.activitiesList(input)),
+    get: t.procedure
+      .input(IdInputSchema)
+      .output(ActivityDetailSchema)
+      .query(({ ctx, input }) => {
+        return ctx.activitiesGet(input.id, ctx.userId);
+      }),
+  }),
+  locations: t.router({
+    list: t.procedure
+      .input(LocationsListInputSchema)
+      .output(LocationsListOutputSchema)
+      .query(({ ctx, input }) => ctx.locationsList(input)),
+    get: t.procedure
+      .input(IdInputSchema)
+      .output(LocationPublicSchema)
+      .query(({ ctx, input }) => {
+        return ctx.locationsGet(input.id);
+      }),
   }),
 });
 

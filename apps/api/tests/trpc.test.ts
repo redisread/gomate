@@ -52,6 +52,7 @@ describe("tRPC transport boundary", () => {
     const error = errorBatch.error as { data?: { code?: string; requestId?: string } };
     expect(error.data?.code).toBe("unauthenticated");
     expect(error.data?.requestId).toBe("req_trpc_unauthenticated");
+    expect((error.data as { stack?: string }).stack).toBeUndefined();
 
     const invalidInput = await api(
       trpcUrl("activities.list", { cityId: "city-1", tagIds: [], limit: 0, cursor: null }),
@@ -104,6 +105,67 @@ describe("tRPC transport boundary", () => {
     expect(response.status).toBe(200);
     const body = await readBatch(response);
     expect((body.result?.data as { user_id?: string }).user_id).toBe(user.userId);
+  });
+
+  it("serves the public catalog, location, and activity read procedures", async () => {
+    const { cityId, locationId } = await seedCatalog();
+    const host = await createBearerUser("trpc-public-reads@example.com", "Public Read Host");
+    const published = await api(
+      "/v1/activities",
+      jsonRequest(
+        {
+          request_key: "trpc-public-read-activity",
+          title: "公开读活动",
+          description: "公开读测试",
+          primary_location_id: locationId,
+          type: "citywalk",
+          tag_ids: [],
+          starts_at: futureIso(48),
+          ends_at: futureIso(50),
+          capacity: 3,
+          is_multi_stop: false,
+        },
+        bearer(host.token),
+      ),
+    );
+    expect(published.status).toBe(201);
+    const activityId = ((await published.json()) as { id: string }).id;
+
+    const cities = await api(trpcUrl("catalog.cities", null));
+    expect(cities.status).toBe(200);
+    expect(((await readBatch(cities)).result?.data as { items: { id: string }[] }).items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: cityId })]),
+    );
+
+    const tags = await api(trpcUrl("catalog.tags", null));
+    expect(tags.status).toBe(200);
+    expect(((await readBatch(tags)).result?.data as { items: unknown[] }).items).toBeInstanceOf(
+      Array,
+    );
+
+    const locations = await api(
+      trpcUrl("locations.list", { cityId, tagIds: [], hasOpen: true, limit: 20, cursor: null }),
+    );
+    expect(locations.status).toBe(200);
+    expect(
+      ((await readBatch(locations)).result?.data as { items: { id: string }[] }).items,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ id: locationId })]));
+
+    const location = await api(trpcUrl("locations.get", { id: locationId }));
+    expect(location.status).toBe(200);
+    expect(((await readBatch(location)).result?.data as { id: string }).id).toBe(locationId);
+
+    const anonymousActivity = await api(trpcUrl("activities.get", { id: activityId }));
+    expect(anonymousActivity.status).toBe(200);
+    expect(((await readBatch(anonymousActivity)).result?.data as { id: string }).id).toBe(
+      activityId,
+    );
+
+    const bearerActivity = await api(trpcUrl("activities.get", { id: activityId }), {
+      headers: bearer(host.token),
+    });
+    expect(bearerActivity.status).toBe(200);
+    expect(((await readBatch(bearerActivity)).result?.data as { id: string }).id).toBe(activityId);
   });
 
   it("keeps cursor pagination on activities.list", async () => {
