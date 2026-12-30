@@ -9,7 +9,7 @@ import { sendIdentityEmail, type MailAdapter } from "./mail";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24;
 
-/** Shared native client (desktop + mobile); seeded by `oauth:seed-client`. */
+/** Shared native client for mobile; seeded by `oauth:seed-client`. */
 export const NATIVE_OAUTH_CLIENT_ID = "gomate-native";
 /** OAuth opaque token lifetimes; also used by the native in-app sign-in routes. */
 export const OAUTH_ACCESS_TOKEN_TTL_SECONDS = 3600;

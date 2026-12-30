@@ -38,7 +38,7 @@
       "name": "gomate-v2-api-preview",
       // Preserve the old workers.dev preview URL as a fallback route.
       "workers_dev": true,
-      // Preview API is reached by native/desktop clients directly; Web calls
+      // Preview API is reached by the mobile client directly; Web calls
       // it through the same-origin `/v1` Service Binding proxy.
       "routes": [{ "pattern": "api-preview.gomate.live", "custom_domain": true }],
       // Keep observability, cache, and per-entrypoint cache settings explicit

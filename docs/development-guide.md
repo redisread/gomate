@@ -42,7 +42,7 @@ API 的本地绑定与预览部署见 [API 说明](../apps/api/README.md)。Web 
 
 ## 常用检查
 
-根命令由 Turborepo 调度，默认排除 `apps/desktop` 和 `apps/mobile`：
+根命令由 Turborepo 调度，默认排除 `apps/mobile`：
 
 ```bash
 pnpm typecheck

@@ -84,7 +84,6 @@ test("auto-release scopes the Workers and skips docs, CI and native-only edits",
     ".github/workflows/ci.yml",
     "docs/app.png",
     "apps/mobile/App.tsx",
-    "apps/desktop/App.tsx",
   ])
     assert.deepEqual(affected([path]), { api: false, web: false });
   assert.deepEqual(affected(["apps/api/src/index.ts"]), { api: true, web: false });

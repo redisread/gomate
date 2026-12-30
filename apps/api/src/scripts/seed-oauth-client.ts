@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 const apiDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** The one native client shared by the desktop and mobile hosts. */
+/** The native client used by the mobile host. */
 export const NATIVE_OAUTH_CLIENT = {
   id: "client-gomate-native",
   clientId: "gomate-native",

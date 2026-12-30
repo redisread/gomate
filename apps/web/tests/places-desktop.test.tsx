@@ -88,7 +88,7 @@ async function launch(
   start: string,
   width = 1280,
   options: {
-    platform?: "web" | "macos";
+    platform?: "web" | "ios";
     items?: LocationPublic[];
     guest?: boolean;
   } = {},
@@ -417,8 +417,8 @@ test("switching city from a city-less link selects the new first result", async 
   ]);
 });
 
-test("native wide windows and signed-out web keep manual selection and the full cards", async () => {
-  for (const options of [{ platform: "macos" as const }, { guest: true }]) {
+test("wide native windows and signed-out web keep manual selection and the full cards", async () => {
+  for (const options of [{ platform: "ios" as const }, { guest: true }]) {
     const { app, placeRequests } = await launch("/places?city_id=city-sz", 1280, options);
     await app.waitFor("id:location-card-loc-1");
     expect(app.shows("id:places-guide")).toBe(true);

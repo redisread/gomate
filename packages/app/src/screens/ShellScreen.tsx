@@ -191,7 +191,7 @@ function createShellViews(props: ShellScreenProps) {
   const drawGuestPlace = () => guest.onDrawGuestPlace();
 
   // Real iOS hosts only: the system UITabBar (Liquid Glass on iOS 26+). The
-  // Web/desktop hosts and the headless test runner keep the self-drawn bar.
+  // Web host and headless test runner keep the self-drawn bar.
   const nativeTabBar = () => shouldUseNativeTabBar(platform, isAvailable);
 
   function nativeTabItems(total: number): TabBarItem[] {

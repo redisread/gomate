@@ -2,7 +2,7 @@
 
 [工程总览](overview.md) · [产品架构](../architecture/overview.md) · [设计总览](../DESIGN.md)
 
-`packages/app` 提供共享 TSX 界面、导航、状态 stores 和平台能力接口。`apps/web`、`apps/mobile` 与暂停发布的 `apps/desktop` 只负责宿主、构建和平台适配。
+`packages/app` 提供共享 TSX 界面、导航、状态 stores 和平台能力接口。`apps/web` 与 `apps/mobile` 只负责宿主、构建和平台适配。
 
 ## 目录责任
 

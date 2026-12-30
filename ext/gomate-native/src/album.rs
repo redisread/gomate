@@ -6,8 +6,7 @@
 //!   `MediaStore.Images.Media.EXTERNAL_CONTENT_URI`, `Pictures/GoMate`),
 //!   which needs no permission on Android 10 (API 29) and newer
 //!
-//! Other platforms have no poster album save: macOS and Windows save through
-//! the app's exports directory instead. Errors carry a stable code prefix
+//! Errors carry a stable code prefix
 //! (`permission-denied`, `invalid-image`, `invalid-filename`, `save-failed`,
 //! `timeout`, `unsupported-platform`) that the TypeScript host maps to
 //! readable messages.

@@ -133,7 +133,7 @@ function launch(
     width?: number;
     height?: number;
     signedIn?: boolean;
-    platform?: "ios" | "web" | "macos";
+    platform?: "ios" | "web";
   } = {},
 ) {
   return openTestApp(
@@ -340,7 +340,7 @@ test("narrow gestures A: a short slow drag rebounds; a quick flick switches", as
   expect(app.accessibility("id:nav-places")?.selected).toBe(true);
 });
 
-test("narrow gestures A: disabled on wide layouts, signed-in Web and desktop hosts", async () => {
+test("narrow gestures A: disabled on wide layouts and signed-in Web", async () => {
   const wide = await launch("/", shell(), { width: 1280, height: 900 });
   await wide.waitFor("id:discover-split");
   await flick(wide, "id:discover-list-scroll", { x: 300, y: 320 }, -160);
@@ -354,13 +354,6 @@ test("narrow gestures A: disabled on wide layouts, signed-in Web and desktop hos
   await web.wait(250);
   expect(web.shows("id:discover-scroll")).toBe(true);
   expect(web.shows("id:places-scroll")).toBe(false);
-
-  const desktop = await launch("/", shell(), { platform: "macos" });
-  await desktop.waitFor("id:discover-scroll");
-  await flick(desktop, SURFACE, { x: 300, y: 320 }, -160);
-  await desktop.wait(250);
-  expect(desktop.shows("id:discover-scroll")).toBe(true);
-  expect(desktop.shows("id:places-scroll")).toBe(false);
 });
 
 test("narrow gestures B: edge swipe on activity detail restores discover filters; other drags do not return", async () => {

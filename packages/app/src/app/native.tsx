@@ -1,5 +1,5 @@
 /**
- * Native shell shared by the desktop and mobile hosts (contract §8):
+ * Native shell for the mobile host (contract §8):
  * in-app email + password sign-in/sign-up against the public API
  * (`/v1/auth/native/sign-in|sign-up`), opaque access token kept in memory
  * only, refresh token in the OS keychain via the self-built `gomate-native`

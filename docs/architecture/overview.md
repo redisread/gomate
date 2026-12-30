@@ -1,6 +1,6 @@
 # GoMate 架构总览
 
-GoMate 的主线是 Web 与 Mobile（iOS / Android）。共享界面位于 `packages/app`，API 位于 `apps/api`，Web 和 Mobile 是独立宿主。`apps/desktop` 源码保留，但 CI 与发布暂停。
+GoMate 的主线是 Web 与 Mobile（iOS / Android）。共享界面位于 `packages/app`，API 位于 `apps/api`，Web 和 Mobile 是独立宿主。
 
 ```text
 Web / Mobile → packages/app + packages/api-client → apps/api → D1 / R2

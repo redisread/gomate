@@ -1,6 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignoreWorkspaces": ["apps/desktop"],
   "workspaces": {
     "apps/api": {
       "entry": ["tests/**/*.test.ts"]

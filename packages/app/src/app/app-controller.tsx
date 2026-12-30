@@ -242,7 +242,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   });
   const { session, sessionReady, loadSession } = authStore;
 
-  // A narrow native desktop window keeps the original landing page.
+  // Narrow native windows keep the original landing page.
   const activityFormStore = createActivityFormStore({
     ensureCities: () => catalog.ensureCities(),
     listLocations,
@@ -270,7 +270,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   });
   const { locationDialogOpen } = activityFormStore;
 
-  // A narrow native desktop window keeps the original landing page.
+  // Narrow native windows keep the original landing page.
   const mobileGuest = () =>
     session() === null &&
     narrow() &&

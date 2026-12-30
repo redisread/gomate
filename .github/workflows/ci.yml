@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Docs-only and desktop-only changes skip the mobile native job below;
+  # Docs-only changes skip the mobile native job below;
   # everything else runs it. An empty file list, an unknown push range or a
   # GitHub API failure also runs it (conservative default).
   changes:
@@ -175,7 +175,6 @@ jobs:
           fi
           pnpm exec turbo run typecheck lint test build knip \
             "${filters[@]}" \
-            --filter='!@gomate/desktop' \
             --filter='!@gomate/mobile'
 
       # Formatting is checked for every change, regardless of the affected

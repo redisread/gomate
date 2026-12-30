@@ -31,7 +31,7 @@
 NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cssVars` 格式的 JSON，类名直接使用 token（`bg-background`、`bg-primary`、`border-border`、`rounded-(--radius-card)`、`bg-(--amber-ink)` 等），TSX 里可用 `token("amber-ink")`。已在本地用 nsh 0.11.0 实测通过：**相对路径跨目录引用主题文件可用**（`"theme": "../../packages/app/theme.json"`），自定义 token 与 `"tailwind".shadow` 自定义阴影类（`shadow-card`）均可用。
 
 - 新增 `packages/app/theme.json`（内容见 §3.2），作为全产品唯一颜色与圆角来源。
-- `apps/web/nsh.json`、`apps/desktop/nsh.json`、`apps/mobile/nsh.json` 都加：
+- `apps/web/nsh.json`、`apps/mobile/nsh.json` 都加：
   - `"theme": "../../packages/app/theme.json"`
   - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，三个文件必须逐字一致）
 - `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，`GuestHome` 通过 `guestColorsForTheme(...)` 按当前主题生成 palette，游客首页的卡片与抽签视觉保持同一套语义颜色。
@@ -262,7 +262,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 **自动化**
 
-- `apps/web`：新增主题一致性单测——（a）`GUEST_COLORS` 与 `packages/app/theme.json` 对应 token 相等（§3.4 映射）；（b）`apps/web`、`apps/desktop`、`apps/mobile` 三个 `nsh.json` 的 `theme` 路径与 `tailwind.shadow` 完全一致。
+- `apps/web`：新增主题一致性单测——（a）`GUEST_COLORS` 与 `packages/app/theme.json` 对应 token 相等（§3.4 映射）；（b）`apps/web`、`apps/mobile` 两个 `nsh.json` 的 `theme` 路径与 `tailwind.shadow` 完全一致。
 - 既有全部测试保持通过（`nsh check`、`nsh test`、worker 测试、`pnpm run build`，workspace `pnpm lint` / `typecheck` / `test`；Web 与 Mobile 的 native job 按路径运行，桌面 CI 与发布目前暂停）。
 - 全仓检索确认：无残留 `bg-black`、`bg-white`、`text-primary` 作文字、`bg-destructive` 配 `text-primary-foreground`、无旧 `bg-black/40` 遮罩。
 

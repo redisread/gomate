@@ -150,7 +150,7 @@ export function openTestApp(
   options: {
     width?: number;
     height?: number;
-    platform?: "web" | "ios" | "macos";
+    platform?: "web" | "ios";
     manualClock?: boolean;
     handlers?: Record<string, unknown | ((data: unknown) => unknown)>;
   } = {},
