@@ -50,7 +50,7 @@ pnpm run deploy:preview
 | 正式 | `gomate-v2-web` | `https://gomate.live` | `gomate-v2-api#WebEntry` |
 | 预览 | `gomate-v2-web-preview` | `https://web-preview.gomate.live` | `gomate-v2-api-preview#WebEntry` |
 
-合入 `main` 后，生产流水线按变更范围发布 API 与 Web。预览发布需要 `check` 通过并获得 `preview` 环境审批，随后按 API → Web 顺序部署。完整的版本选择、环境审批、手动回退和兼容性要求见[发布和回滚](../../docs/release.md)。
+合入 `main` 后，生产流水线按变更范围发布 API 与 Web。预览通过独立的 `Deploy Preview` workflow 按需触发，给同仓 PR 添加 `preview` label 或手动指定 ref，获得 `preview` 环境审批后按 API → Web 顺序部署。完整的版本选择、环境审批、手动回退和兼容性要求见[发布和回滚](../../docs/release.md)。
 
 预览环境手动回退：
 
