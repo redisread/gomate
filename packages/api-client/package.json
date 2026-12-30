@@ -5,13 +5,20 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
+    "test": "node --import tsx --test tests/trpc.test.ts",
     "generate:types": "node scripts/generated-types.mjs",
     "openapi:check": "node scripts/generated-types.mjs --check"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./trpc": "./src/trpc.ts"
+  },
+  "dependencies": {
+    "@gomate/api-contract": "workspace:*",
+    "@trpc/client": "11.37.2"
   },
   "devDependencies": {
-    "openapi-typescript": "7.13.0"
+    "openapi-typescript": "7.13.0",
+    "tsx": "4.23.15"
   }
 }

@@ -147,6 +147,7 @@ export interface FieldError {
 
 export class ApiError extends Error {
   readonly code: ErrorCode;
+  readonly status: number;
   readonly extra?: Record<string, unknown>;
   readonly errors?: FieldError[];
   readonly headers?: Record<string, string>;
@@ -162,6 +163,7 @@ export class ApiError extends Error {
     super(code);
     this.name = "ApiError";
     this.code = code;
+    this.status = PROBLEM_STATUS[code];
     if (options.extra) this.extra = options.extra;
     if (options.errors) this.errors = options.errors;
     if (options.headers) this.headers = options.headers;

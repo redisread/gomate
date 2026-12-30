@@ -3,7 +3,7 @@ import { expandMediaJson } from "../modules/avatar-media";
 import { renderDefaultAvatarSvg } from "../modules/avatars";
 import { ApiError, errorResponse } from "./problem";
 import { jsonResponse, problemResponse, svgResponse } from "./route-context";
-import type { AppDeps, AppEnv, EntryMode } from "./route-context";
+import type { AppContext, AppDeps, AppEnv, EntryMode } from "./route-context";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerMeRoutes } from "./routes/me";
 import { registerCatalogRoutes } from "./routes/catalog";
@@ -11,6 +11,7 @@ import { registerLocationRoutes } from "./routes/locations";
 import { registerActivityRoutes } from "./routes/activities";
 import { registerMessagingRoutes } from "./routes/messaging";
 import { registerNoticeRoutes } from "./routes/notices";
+import { handleTrpcRequest } from "../trpc/adapter";
 import { AvatarSeedFileParamsSchema, AvatarSeedParamsSchema } from "./schemas";
 
 /**
@@ -120,6 +121,11 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
       await next();
     });
   }
+
+  const handleTrpc = (c: AppContext) =>
+    handleTrpcRequest(c.req.raw, c.env, mode, c.get("requestId") as string);
+  app.all("/v1/trpc", handleTrpc);
+  app.all("/v1/trpc/*", handleTrpc);
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return errorResponse(c, error);

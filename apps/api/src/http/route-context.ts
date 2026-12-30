@@ -32,27 +32,41 @@ export const svgResponse = (description: string) => ({
   description,
 });
 
-async function authenticate(
-  c: AppContext,
-  mode: EntryMode,
-): Promise<{
+export interface AuthenticationResult {
   user: SessionUser | null;
   sessionId: string | null;
+  refreshCookie?: string | undefined;
   reason?: "unauthenticated" | "account_inactive" | undefined;
-}> {
+}
+
+export async function authenticateRequest(
+  request: Request,
+  env: Env,
+  mode: EntryMode,
+): Promise<AuthenticationResult> {
   if (mode === "public") {
-    const header = c.req.header("authorization");
+    const header = request.headers.get("authorization");
     if (!header) return { user: null, sessionId: null, reason: "unauthenticated" };
     const match = /^Bearer\s+(.+)$/iu.exec(header.trim());
     if (!match?.[1]) return { user: null, sessionId: null, reason: "unauthenticated" };
-    const result = await verifyOpaqueAccessToken(c.env, match[1]);
+    const result = await verifyOpaqueAccessToken(env, match[1]);
     return { user: result.user, sessionId: result.user ? "opaque" : null, reason: result.reason };
   }
-  const result = await verifyCookieSession(c.env, c.req.header("cookie"));
+  const result = await verifyCookieSession(env, request.headers.get("cookie") ?? undefined);
+  return {
+    user: result.user,
+    sessionId: result.sessionId,
+    refreshCookie: result.refreshCookie,
+    reason: result.reason,
+  };
+}
+
+async function authenticate(c: AppContext, mode: EntryMode): Promise<AuthenticationResult> {
+  const result = await authenticateRequest(c.req.raw, c.env, mode);
   if (result.refreshCookie !== undefined) {
     c.header("set-cookie", result.refreshCookie, { append: true });
   }
-  return { user: result.user, sessionId: result.sessionId, reason: result.reason };
+  return result;
 }
 
 export function requireAuth(mode: EntryMode) {

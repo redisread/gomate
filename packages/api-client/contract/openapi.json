@@ -186,7 +186,19 @@
           },
           "tags": {
             "items": {
-              "$ref": "#/components/schemas/Tag"
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
             },
             "type": "array"
           },
@@ -770,7 +782,35 @@
       "Me": {
         "properties": {
           "appearance": {
-            "$ref": "#/components/schemas/Appearance"
+            "additionalProperties": false,
+            "properties": {
+              "festive_decorations": {
+                "type": "boolean"
+              },
+              "mode": {
+                "enum": [
+                  "system",
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
+              },
+              "theme": {
+                "enum": [
+                  "warm",
+                  "forest",
+                  "sea",
+                  "sakura"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "theme",
+              "mode",
+              "festive_decorations"
+            ],
+            "type": "object"
           },
           "avatar_url": {
             "type": [

@@ -3378,7 +3378,10 @@ export interface components {
             recruitment_open: boolean;
             spots_left: number;
             starts_at: string;
-            tags: components["schemas"]["Tag"][];
+            tags: {
+                id: string;
+                name: string;
+            }[];
             timezone: string;
             title: string;
             /** @enum {string} */
@@ -3504,7 +3507,13 @@ export interface components {
             tags: components["schemas"]["Tag"][];
         };
         Me: {
-            appearance: components["schemas"]["Appearance"];
+            appearance: {
+                festive_decorations: boolean;
+                /** @enum {string} */
+                mode: "system" | "light" | "dark";
+                /** @enum {string} */
+                theme: "warm" | "forest" | "sea" | "sakura";
+            };
             avatar_url: string | null;
             bio: string | null;
             created_at: string;
