@@ -8,6 +8,7 @@ import {
   jsonRequest,
   seedCatalog,
   signUpWeb,
+  testEnv,
   web,
 } from "./helpers";
 
@@ -51,6 +52,47 @@ describe("tRPC transport boundary", () => {
     const error = errorBatch.error as { data?: { code?: string; requestId?: string } };
     expect(error.data?.code).toBe("unauthenticated");
     expect(error.data?.requestId).toBe("req_trpc_unauthenticated");
+
+    const invalidInput = await api(
+      trpcUrl("activities.list", { cityId: "city-1", tagIds: [], limit: 0, cursor: null }),
+      { headers: { "x-request-id": "req_trpc_bad_input" } },
+    );
+    expect(invalidInput.status).toBe(400);
+    expect(invalidInput.headers.get("x-request-id")).toBe("req_trpc_bad_input");
+    const invalidInputBody = await readBatch(invalidInput);
+    const invalidInputError = invalidInputBody.error as {
+      data?: { code?: string; requestId?: string };
+    };
+    expect(invalidInputError.data?.code).toBe("validation_failed");
+    expect(invalidInputError.data?.requestId).toBe("req_trpc_bad_input");
+
+    const unknownProcedure = await api(trpcUrl("missing.procedure", null), {
+      headers: { "x-request-id": "req_trpc_missing" },
+    });
+    expect(unknownProcedure.status).toBe(404);
+    expect(unknownProcedure.headers.get("x-request-id")).toBe("req_trpc_missing");
+    const unknownProcedureBody = await readBatch(unknownProcedure);
+    const unknownProcedureError = unknownProcedureBody.error as {
+      data?: { code?: string; requestId?: string };
+    };
+    expect(unknownProcedureError.data?.code).toBe("not_found");
+    expect(unknownProcedureError.data?.requestId).toBe("req_trpc_missing");
+  });
+
+  it("preserves account_inactive for native bearer sessions", async () => {
+    const user = await createBearerUser("trpc-inactive@example.com", "Inactive User");
+    await testEnv.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?")
+      .bind(user.userId)
+      .run();
+
+    const response = await api(trpcUrl("me.get", null), {
+      headers: { ...bearer(user.token), "x-request-id": "req_trpc_inactive" },
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.get("x-request-id")).toBe("req_trpc_inactive");
+    const body = (await response.json()) as { code?: string; request_id?: string };
+    expect(body.code).toBe("account_inactive");
+    expect(body.request_id).toBe("req_trpc_inactive");
   });
 
   it("serves me.get through the WebEntry cookie boundary", async () => {

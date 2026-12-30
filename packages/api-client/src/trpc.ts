@@ -4,6 +4,7 @@ import type { AppRouter } from "@gomate/api-contract";
 export interface TrpcClientOptions {
   origin: string;
   accessToken?: string | null;
+  getAccessToken?: () => string | null;
   fetch?: typeof fetch;
 }
 
@@ -15,8 +16,12 @@ export function createTrpcClient(options: TrpcClientOptions): GoMateTrpcClient {
     links: [
       httpBatchLink({
         url: new URL("/v1/trpc", options.origin).toString(),
-        headers: () =>
-          options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {},
+        headers: () => {
+          const accessToken = options.getAccessToken
+            ? options.getAccessToken()
+            : options.accessToken;
+          return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+        },
         fetch: (input, init) => request(input, { ...init, credentials: "same-origin" }),
       }),
     ],

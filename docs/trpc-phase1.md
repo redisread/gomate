@@ -28,12 +28,14 @@ Web Worker 到 API Worker 仍使用 Cloudflare Service Binding。Service Binding
 - Web 请求通过 `WebEntry` 使用同源 HttpOnly Cookie。tRPC 路径位于 `/v1/trpc/*`，所以继续经过 Web Worker 的 `/v1` Service Binding 转发。
 - Native 请求直接访问 API Worker 的公网入口，使用 `Authorization: Bearer <token>`。
 - 两种入口共用同一个 tRPC router 和 procedure。
-- adapter 复用现有 `authenticateRequest`，保留 Web session refresh cookie。
-- tRPC 错误包含稳定 `code`、HTTP 状态、`requestId` 和字段错误。响应头保留 `X-Request-Id`、`Cache-Control: no-store` 和业务错误附带的响应头，例如 `Retry-After`。
+- adapter 复用现有 `authenticateRequest`，保留 Web session refresh cookie 和 `account_inactive` 的 403 语义。
+- tRPC 错误包含稳定 `code`、HTTP 状态、`requestId` 和字段错误。响应头保留 `X-Request-Id`、`Cache-Control: no-store` 和业务错误附带的响应头，例如 `Retry-After`。非法输入和未知 procedure 分别映射为 400 与 404。
 
 ## 客户端边界
 
-`packages/api-client/src/trpc.ts` 提供共享 `createTrpcClient`。它只负责 tRPC transport 和 Bearer header，Web 不传 token 时继续使用同源 Cookie。页面不创建 client。后续 repository 会持有 client，并继续管理 local cache、`cursor`、`synced_at`、outbox 和 `op_key`。
+`packages/api-client/src/trpc.ts` 提供共享 `createTrpcClient`。它只负责 tRPC transport 和 Bearer header，native 使用动态 token getter，因此 refresh 后的后续请求会读取新 token，Web 不传 token 时继续使用同源 Cookie。页面不创建 client。后续 repository 会持有 client，并继续管理 local cache、`cursor`、`synced_at`、outbox 和 `op_key`。
+
+`@gomate/api-contract` 的 DTO schema 是 tRPC output 的 runtime 校验来源。API 的 OpenAPI schema 从同一组 canonical schema 复用形状，避免 REST 和 tRPC 维护两套字段定义。
 
 本阶段没有修改 `packages/app/src/local-store/sync.ts`、outbox 或离线写入语义。
 
@@ -54,4 +56,5 @@ Web Worker 到 API Worker 仍使用 Cloudflare Service Binding。Service Binding
 - `pnpm --filter @gomate/api test`
 - `pnpm openapi:check`
 - `pnpm --filter @gomate/api build`
-- `apps/api/tests/trpc.test.ts` 覆盖 native Bearer、Web Cookie、统一错误字段和 cursor 分页。
+- `apps/api/tests/trpc.test.ts` 覆盖 native Bearer、Web Cookie、`account_inactive`、非法输入、未知 procedure、统一错误字段和 cursor 分页。
+- `packages/api-client/tests/trpc.test.ts` 覆盖 access token 从 A 刷新到 B 后，下一次请求使用 B。

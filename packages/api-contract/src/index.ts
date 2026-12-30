@@ -7,3 +7,10 @@ export {
   type AppRouter,
   type Me,
 } from "./router";
+export {
+  ActivityLifecycleSchema,
+  ActivityPublicSchema,
+  ActivityTypeSchema,
+  AppearanceSchema,
+  MeSchema,
+} from "./schemas";

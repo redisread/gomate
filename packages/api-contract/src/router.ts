@@ -1,68 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import { z } from "zod";
-
-const AppearanceSchema = z.object({
-  theme: z.enum(["warm", "forest", "sea", "sakura"]),
-  mode: z.enum(["system", "light", "dark"]),
-  festive_decorations: z.boolean(),
-});
-
-const MeSchema = z.object({
-  user_id: z.string(),
-  name: z.string(),
-  nickname: z.string().nullable(),
-  email: z.string(),
-  email_verified: z.boolean(),
-  avatar_url: z.string().nullable(),
-  bio: z.string().nullable(),
-  gender: z.enum(["male", "female", "other"]).nullable(),
-  role: z.enum(["user", "admin"]),
-  status: z.enum(["active", "suspended", "banned", "deleted"]),
-  appearance: AppearanceSchema,
-  created_at: z.string(),
-});
-
-const ActivityTypeSchema = z.enum(["travel", "citywalk", "hiking", "food_and_drink", "other"]);
-const ActivityLifecycleSchema = z.enum([
-  "pending_confirmation",
-  "confirmed",
-  "in_progress",
-  "ended",
-  "cancelled",
-  "unformed",
-]);
-const TagSchema = z.object({ id: z.string(), name: z.string() });
-const ActivityPublicSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  description: z.string(),
-  type: ActivityTypeSchema,
-  tags: z.array(TagSchema),
-  primary_location: z.object({
-    id: z.string(),
-    name: z.string(),
-    address: z.string().nullable(),
-    cover_image: z.string().nullable(),
-  }),
-  is_multi_stop: z.boolean(),
-  starts_at: z.string(),
-  ends_at: z.string(),
-  timezone: z.string(),
-  capacity: z.number().int(),
-  going_count: z.number().int(),
-  spots_left: z.number().int(),
-  recruitment_open: z.boolean(),
-  lifecycle: ActivityLifecycleSchema,
-  plan_revision: z.number().int(),
-  confirmed_at: z.string().nullable(),
-  cancelled_at: z.string().nullable(),
-  host: z.object({
-    nickname: z.string().nullable(),
-    avatar_url: z.string().nullable(),
-  }),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
+import { ActivityPublicSchema, ActivityTypeSchema, MeSchema } from "./schemas";
 
 const ActivitiesListInputSchema = z.object({
   cityId: z.string().optional(),
@@ -71,6 +9,11 @@ const ActivitiesListInputSchema = z.object({
   tagIds: z.array(z.string()).default([]),
   limit: z.number().int().min(1).max(50).default(20),
   cursor: z.string().nullable().default(null),
+});
+
+const ActivitiesListOutputSchema = z.object({
+  items: z.array(ActivityPublicSchema),
+  next_cursor: z.string().nullable(),
 });
 
 export type Me = z.infer<typeof MeSchema>;
@@ -114,12 +57,13 @@ const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 
 export const appRouter = t.router({
   me: t.router({
-    get: protectedProcedure.query(({ ctx }) => ctx.meGet()),
+    get: protectedProcedure.output(MeSchema).query(({ ctx }) => ctx.meGet()),
   }),
   activities: t.router({
-    list: t.procedure.input(ActivitiesListInputSchema).query(({ ctx, input }) => {
-      return ctx.activitiesList(input);
-    }),
+    list: t.procedure
+      .input(ActivitiesListInputSchema)
+      .output(ActivitiesListOutputSchema)
+      .query(({ ctx, input }) => ctx.activitiesList(input)),
   }),
 });
 
@@ -132,6 +76,20 @@ export interface ProblemDetails {
   request_id: string;
   errors?: unknown;
 }
+
+const TRPC_PROBLEM_CODES: Record<string, { code: string; status: number }> = {
+  BAD_REQUEST: { code: "validation_failed", status: 400 },
+  UNAUTHORIZED: { code: "unauthenticated", status: 401 },
+  FORBIDDEN: { code: "forbidden", status: 403 },
+  NOT_FOUND: { code: "not_found", status: 404 },
+  TIMEOUT: { code: "internal_error", status: 408 },
+  CONFLICT: { code: "internal_error", status: 409 },
+  PRECONDITION_FAILED: { code: "internal_error", status: 412 },
+  PAYLOAD_TOO_LARGE: { code: "payload_too_large", status: 413 },
+  METHOD_NOT_SUPPORTED: { code: "internal_error", status: 405 },
+  TOO_MANY_REQUESTS: { code: "rate_limited", status: 429 },
+  INTERNAL_SERVER_ERROR: { code: "internal_error", status: 500 },
+};
 
 function problemDetails(
   error: { code?: string; cause?: unknown },
@@ -148,9 +106,11 @@ function problemDetails(
     };
   }
 
-  const code = error.code === "UNAUTHORIZED" ? "unauthenticated" : "internal_error";
-  const status = code === "unauthenticated" ? 401 : 500;
-  return { code, status, title: code, request_id: requestId };
+  const mapped = TRPC_PROBLEM_CODES[error.code ?? ""] ?? {
+    code: "internal_error",
+    status: 500,
+  };
+  return { ...mapped, title: mapped.code, request_id: requestId };
 }
 
 function isApiError(value: unknown): value is {

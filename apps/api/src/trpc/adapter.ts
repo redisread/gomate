@@ -17,6 +17,9 @@ export async function handleTrpcRequest(
   requestId: string,
 ): Promise<Response> {
   const authentication = await authenticateRequest(request, env, mode);
+  if (authentication.reason === "account_inactive") {
+    throw new ApiError("account_inactive");
+  }
   const context: ApiContractContext = {
     requestId,
     userId: authentication.user?.id ?? null,
