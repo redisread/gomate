@@ -33,7 +33,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 - 新增 `packages/app/theme.json`（内容见 §3.2），作为全产品唯一颜色与圆角来源。
 - `apps/web/nsh.json`、`apps/mobile/nsh.json` 都加：
   - `"theme": "../../packages/app/theme.json"`
-  - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，三个文件必须逐字一致）
+  - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，两个文件必须逐字一致）
 - `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，`GuestHome` 通过 `guestColorsForTheme(...)` 按当前主题生成 palette，游客首页的卡片与抽签视觉保持同一套语义颜色。
 - 现有 `App.tsx` 已全部使用语义类（`bg-background` / `bg-card` / `text-foreground` / `text-muted-foreground` / `bg-primary` / `text-primary-foreground` / `border-border` / `bg-muted` / `text-destructive` / `rounded-(--radius)`）。换主题后全局自动变暖，再按 §4 做组件级打磨、按 §5 逐页收口。
 
@@ -89,7 +89,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 }
 ```
 
-三个 `nsh.json` 里共用的阴影扩展（写入各自 `"tailwind"` 段）：
+两个 `nsh.json` 里共用的阴影扩展（写入各自 `"tailwind"` 段）：
 
 ```json
 "tailwind": {
@@ -263,7 +263,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 **自动化**
 
 - `apps/web`：新增主题一致性单测——（a）`GUEST_COLORS` 与 `packages/app/theme.json` 对应 token 相等（§3.4 映射）；（b）`apps/web`、`apps/mobile` 两个 `nsh.json` 的 `theme` 路径与 `tailwind.shadow` 完全一致。
-- 既有全部测试保持通过（`nsh check`、`nsh test`、worker 测试、`pnpm run build`，workspace `pnpm lint` / `typecheck` / `test`；Web 与 Mobile 的 native job 按路径运行，桌面 CI 与发布目前暂停）。
+- 既有全部测试保持通过（`nsh check`、`nsh test`、worker 测试、`pnpm run build`，workspace `pnpm lint` / `typecheck` / `test`；Web 与 Mobile 的 native job 按路径运行）。
 - 全仓检索确认：无残留 `bg-black`、`bg-white`、`text-primary` 作文字、`bg-destructive` 配 `text-primary-foreground`、无旧 `bg-black/40` 遮罩。
 
 **视觉验收（Bob 回传截图 Artifact）**
@@ -277,4 +277,4 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 - `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.11.0 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
 - `shadow-*` 类、`border-[1.5px]` 任意值若在宿主不生效，按 §3.2 / §4.2 的退路处理。
-- 三个 `nsh.json` 都改了配置，主题在桌面 / 手机与 Web 共用的 `packages/app` 中生效；Web 与 Mobile 由 native CI 覆盖，桌面 CI 与发布目前暂停。
+- 两个 `nsh.json` 都改了配置，主题在手机与 Web 共用的 `packages/app` 中生效；Web 与 Mobile 由 native CI 覆盖。

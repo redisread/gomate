@@ -11,7 +11,7 @@ packages/app/src/
 ├── app/          # 应用装配、生命周期与平台 host
 ├── appearance/   # 主题、暖色 token、头像与共享视觉组件
 ├── core/         # 文案、消息、共享类型和工具
-├── guest-home/   # GuestHome 编排、游客抽签和桌面游客 Chrome
+├── guest-home/   # GuestHome 编排、游客抽签和宽屏游客 Chrome
 ├── local/        # 本地偏好与本地缓存接口
 ├── local-store/  # Web IndexedDB / Mobile SQLite 的存储适配
 ├── navigation/   # 路由和页面跳转
