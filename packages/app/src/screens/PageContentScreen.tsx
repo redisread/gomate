@@ -948,7 +948,7 @@ export function pageContent(props: PageContentScreenProps) {
       );
     }
     return (
-      <Scroll testID="me-scroll" class="flex-1" contentClass="p-5">
+      <Scroll testID="me-scroll" class="flex-1" contentClass="px-5 pb-24 pt-5">
         {meContent(meScreenProps)}
       </Scroll>
     );
