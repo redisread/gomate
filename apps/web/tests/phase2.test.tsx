@@ -753,8 +753,13 @@ test("me is a read-only profile and the narrow edit page validates, saves with a
   expect(app.shows("id:me-status")).toBe(false);
   expect(app.accessibility("id:me-nickname")?.level).toBe(1);
   expect(app.texts()).toContain("林默");
+  expect(app.texts()).toContain("深圳");
   expect(app.texts()).toContain("写一句简介，让同行的人更快认识你");
   expect(app.texts()).toContain("linmo@example.com");
+  expect(app.texts()).toContain("账号设置");
+  expect(app.texts()).toContain("保持资料真实、可联系");
+  expect(app.texts()).toContain("外观与节日装饰");
+  expect(app.texts()).toContain("版本与产品说明");
   expect(app.shows("id:me-edit-profile")).toBe(true);
   expect(app.shows("id:profile-form")).toBe(false);
   expect(app.shows("id:profile-edit-page")).toBe(false);
@@ -955,6 +960,27 @@ test("wide me page uses two columns and its edit dialog shares the dirty discard
   await app.waitUntil(() => !app.shows("id:profile-edit-dialog") && app.shows("id:profile-notice"));
   expect(patchBodies).toEqual([{ nickname: "阿默", bio: "周末散步" }]);
   expect(app.texts()).toContain("阿默");
+});
+
+test("me narrow profile fits the 390px viewport at both supported heights", async () => {
+  for (const height of [844, 660]) {
+    const app = await launch("/me", shell({ "GET */v1/me": { status: 200, body: profile() } }), {
+      width: 390,
+      height,
+    });
+    await app.waitFor("id:me-account-card");
+
+    const content = app.layout("id:me-content");
+    const account = app.layout("id:me-account-card");
+    expect(content).not.toBe(null);
+    expect(account).not.toBe(null);
+    expect(content!.x).toBeGreaterThanOrEqual(0);
+    expect(content!.width).toBeLessThanOrEqual(390);
+    expect(account!.x).toBeGreaterThanOrEqual(0);
+    expect(account!.width).toBeLessThanOrEqual(390);
+    expect(app.shows("id:me-scroll")).toBe(true);
+    expect(app.shows("id:bottom-nav")).toBe(true);
+  }
 });
 
 test("account email card sends verification, counts down 60 seconds, and reports 429 and network failures", async () => {
