@@ -16,22 +16,6 @@ function match(network: MobileNetwork, method: string, url: string): unknown {
   return undefined;
 }
 
-function inputFromRequest(request: StubRequest, url: URL): Record<string, unknown> {
-  const encoded = url.searchParams.get("input");
-  const raw = encoded ?? (request.method === "POST" ? request.body : null);
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const entry = parsed["0"];
-    if (entry && typeof entry === "object" && "json" in entry) {
-      return ((entry as { json?: unknown }).json ?? {}) as Record<string, unknown>;
-    }
-    return (entry ?? parsed) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
-}
-
 function queryPath(path: string, pairs: [string, unknown][]): string {
   const query = new URLSearchParams();
   for (const [key, value] of pairs) {
@@ -89,7 +73,8 @@ function procedurePath(procedure: string, input: Record<string, unknown>): strin
   if (procedure === "me.sendVerificationEmail") return "/v1/me/verification-email";
   if (procedure === "me.unread") return "/v1/me/unread";
   if (procedure === "me.listBlocks") return "/v1/me/blocks";
-  if (procedure === "me.blockUser" || procedure === "me.unblockUser") {
+  if (procedure === "me.blockUser") return "/v1/me/blocks";
+  if (procedure === "me.unblockUser") {
     return `/v1/me/blocks/${encodeURIComponent(String(input.userId ?? ""))}`;
   }
   if (procedure.startsWith("activities.")) return activityPath(procedure, input);
@@ -211,6 +196,8 @@ function restBody(procedure: string, input: Record<string, unknown>): unknown {
     };
   if (procedure === "conversations.sendMessage")
     return { op_key: input.opKey, body: input.body, context_activity_id: input.contextActivityId };
+  if (procedure === "conversations.askHost") return { op_key: input.opKey, body: input.body };
+  if (procedure === "me.blockUser") return { user_id: input.userId };
   if (procedure === "conversations.updateAnnouncement") return { body: input.body };
   if (procedure === "messages.report")
     return {
@@ -294,7 +281,11 @@ function trpcNetwork(network: MobileNetwork): MobileNetwork {
           },
         });
       } else {
-        results.push({ result: { data: response.body } });
+        const data =
+          procedure === "conversations.sendMessage"
+            ? { message: response.body, replayed: (response.status ?? 200) === 200 }
+            : response.body;
+        results.push({ result: { data } });
       }
     }
     return {

@@ -233,6 +233,7 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
 
   await app.type("id:email", "linmo@example.com");
   await app.type("id:password", "secret123");
+  const beforeSignedInRequests = app.requests().length;
   await app.press("id:sign-in");
   // The login page's own button shows the in-flight state.
   await app.waitFor("text:登录中…");
@@ -252,12 +253,16 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-m1");
 
-  const meCalls = trpcCalls(app, "me.get");
-  expect(meCalls.length).toBeGreaterThan(0);
-  for (const call of meCalls) {
-    expect(call.request.url.startsWith(`${API}/v1/trpc/`)).toBe(true);
-    expect(header(call.request as Req, "authorization")).toBe("Bearer at-m1");
+  const signedInTrpcRequests = app
+    .requests()
+    .slice(beforeSignedInRequests)
+    .filter((request) => request.url.includes("/v1/trpc/"));
+  expect(signedInTrpcRequests.length).toBeGreaterThan(0);
+  for (const request of signedInTrpcRequests) {
+    expect(request.url.startsWith(`${API}/v1/trpc/`)).toBe(true);
+    expect(header(request as Req, "authorization")).toBe("Bearer at-m1");
   }
+  expect(trpcCalls(app, "me.get").length).toBeGreaterThan(0);
   expect(trpcCalls(app, "activities.list").length).toBeGreaterThan(0);
 });
 
