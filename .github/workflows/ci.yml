@@ -32,6 +32,7 @@ jobs:
     outputs:
       native: ${{ steps.filter.outputs.native }}
       native_rust: ${{ steps.filter.outputs.native_rust }}
+      native_keychain: ${{ steps.filter.outputs.native_keychain }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -117,21 +118,27 @@ jobs:
             if [ "${NATIVE_INPUT:-true}" = false ]; then
               echo 'native=false' >> "$GITHUB_OUTPUT"
               echo 'native_rust=false' >> "$GITHUB_OUTPUT"
+              echo 'native_keychain=false' >> "$GITHUB_OUTPUT"
             else
               echo 'native=true' >> "$GITHUB_OUTPUT"
               echo 'native_rust=true' >> "$GITHUB_OUTPUT"
+              echo 'native_keychain=true' >> "$GITHUB_OUTPUT"
             fi
             exit 0
           fi
-          read -r native native_rust < <(bash .github/scripts/native-needed.sh || printf 'true true\n') || true
+          read -r native native_rust native_keychain < <(bash .github/scripts/native-needed.sh || printf 'true true true\n') || true
           if [ "$native" != "false" ]; then
             native=true
           fi
           if [ "$native_rust" != "false" ]; then
             native_rust=true
           fi
+          if [ "$native_keychain" != "false" ]; then
+            native_keychain=true
+          fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "native_rust=$native_rust" >> "$GITHUB_OUTPUT"
+          echo "native_keychain=$native_keychain" >> "$GITHUB_OUTPUT"
 
   workspace:
     name: workspace
@@ -205,68 +212,37 @@ jobs:
       - name: OpenAPI drift check
         run: pnpm exec turbo run openapi:check --filter='@gomate/api' --filter='@gomate/api-client'
 
-  native:
-    name: native mobile (macos-arm64)
+  native-mobile:
+    name: native mobile (ubuntu)
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
-    # `macos-14` is retired). This job checks the mobile host only. Every Rust
-    # build here compiles `nsh-core`, the nshm crates and the headless runner
-    # into Cargo target directories. Compilation is cached with sccache
-    # (GitHub Actions cache backend), the nsh and cargo caches below, and a
-    # single exact-key archive of the mobile target directories.
-    # The archive key includes the rustc and nsh
-    # versions plus all Rust inputs, so any Rust or config change misses and
-    # rebuilds, while an unchanged tree restores fingerprints and linked
-    # binaries. The unsigned iOS smoke package runs nightly in
-    # `native-nightly.yml` instead of on pull requests.
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-
       - uses: ./.github/actions/setup-native-rust
         id: native-setup
         with:
+          rustfmt: ${{ needs.changes.outputs.native_rust }}
           cache-key: nsh-rust-mobile
           target-cache-key: nsh-target-mobile-debug-v3
       - name: Check Rust formatting
         if: needs.changes.outputs.native_rust == 'true'
         run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
       - uses: ./.github/actions/setup-workspace
-      - name: Keychain nshm tests (macOS keychain)
-        if: needs.changes.outputs.native_rust == 'true'
-        run: cargo test --manifest-path ext/gomate-native/Cargo.toml
-
       - name: Check mobile native host
         run: pnpm --filter @gomate/mobile run check
-
       - name: Test mobile native host
         run: pnpm --filter @gomate/mobile run test
-
-      - name: Archive nsh build targets
-        if: steps.native-setup.outputs.target-cache-hit != 'true' && success()
-        run: |
-          dirs=()
-          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
-            if [ -d "$dir" ]; then dirs+=("$dir"); fi
-          done
-          test "${#dirs[@]}" -gt 0
-          /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
-          ls -lh nsh-target-cache.tar.zst
-
-      # `nsh check` and `nsh test` may resolve nshm versions and rewrite
-      # `apps/*/nsh.lock`; a lockfile drift must be committed, not hidden.
       - name: Ensure native builds did not rewrite tracked files
         run: |
           if ! git diff --exit-code; then
-            echo "::error::nsh check/test modified tracked files (for example apps/*/nsh.lock); commit the resolved lockfiles."
+            echo "::error::nsh check/test modified tracked files (for example apps/mobile/nsh.lock); commit the resolved lockfile."
             git status --short
             exit 1
           fi
-
       - name: Show sccache stats
         if: always()
         run: |
@@ -274,31 +250,41 @@ jobs:
             "${SCCACHE_PATH:-sccache}" --show-stats
           fi
 
-  native-shadow:
-    name: native shadow (ubuntu)
+  native-keychain-macos:
+    name: native Keychain (macos-arm64)
     needs: changes
-    if: needs.changes.outputs.native == 'true'
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    if: needs.changes.outputs.native_keychain == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-native-rust
-        id: native-setup
+      - name: Install Rust
+        id: rust-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup default stable
+          rustc --version
+          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          cache-key: nsh-rust-mobile
-          target-cache-key: nsh-target-mobile-debug-v3
-      - uses: ./.github/actions/setup-workspace
-      - name: Check mobile native host (Linux shadow)
-        run: pnpm --filter @gomate/mobile run check
-      - name: Test mobile native host (Linux shadow)
-        run: pnpm --filter @gomate/mobile run test
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: gomate-native-keychain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('ext/gomate-native/Cargo.toml') }}
+          restore-keys: |
+            gomate-native-keychain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+      - name: Keychain roundtrip tests
+        run: cargo test --manifest-path ext/gomate-native/Cargo.toml
 
   check:
     name: check
-    needs: [changes, workspace, native]
+    needs: [changes, workspace, native-mobile, native-keychain-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -308,7 +294,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           WORKSPACE: ${{ needs.workspace.result }}
           EXPECT_NATIVE: ${{ needs.changes.outputs.native }}
-          NATIVE: ${{ needs.native.result }}
+          EXPECT_KEYCHAIN: ${{ needs.changes.outputs.native_keychain }}
+          NATIVE: ${{ needs.native-mobile.result }}
+          KEYCHAIN: ${{ needs.native-keychain-macos.result }}
         run: |
           [[ "$CHANGES" == success && "$WORKSPACE" == success ]]
           [[ "$NATIVE" == success || ( "$EXPECT_NATIVE" == false && "$NATIVE" == skipped ) ]]
+          [[ "$KEYCHAIN" == success || ( "$EXPECT_KEYCHAIN" == false && "$KEYCHAIN" == skipped ) ]]

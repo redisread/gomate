@@ -9,6 +9,10 @@ inputs:
     description: Space-separated NSH components to install
     required: false
     default: ""
+  rustfmt:
+    description: Whether to install and expose rustfmt
+    required: false
+    default: "true"
   cache-key:
     description: Prefix for the registry and NSH cache
     required: false
@@ -37,19 +41,24 @@ runs:
       shell: bash
       env:
         RUST_TARGET: ${{ inputs.rust-target }}
+        RUSTFMT_REQUIRED: ${{ inputs.rustfmt }}
       run: |
         set -euo pipefail
         rustup default stable
-        rustup component add rustfmt
+        if [[ "$RUSTFMT_REQUIRED" == "true" ]]; then
+          rustup component add rustfmt
+        fi
         if [[ -n "$RUST_TARGET" ]]; then
           read -r -a targets <<< "$RUST_TARGET"
           rustup target add "${targets[@]}"
         fi
-        RUSTFMT="$(command -v rustfmt)"
-        test -x "$RUSTFMT"
-        echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+        if [[ "$RUSTFMT_REQUIRED" == "true" ]]; then
+          RUSTFMT="$(command -v rustfmt)"
+          test -x "$RUSTFMT"
+          echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+          "$RUSTFMT" --version
+        fi
         rustc --version
-        "$RUSTFMT" --version
     - name: Read Rust toolchain version
       id: rust-version
       shell: bash
@@ -138,6 +147,7 @@ runs:
         unzstd -c nsh-target-cache.tar.zst | "$tar_bin" -xf - -P --delay-directory-restore
         rm -f nsh-target-cache.tar.zst
     - name: Assert Rust format environment
+      if: inputs.rustfmt == 'true'
       shell: bash
       run: |
         test -n "${RUSTFMT:-}"
