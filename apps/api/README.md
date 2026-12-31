@@ -36,17 +36,9 @@ preview D1 主库自 2026-12-22 起使用 `gomate-v2-db-preview`（APAC 区域�
 ## 响应缓存与可观测性
 
 - `wrangler.jsonc` 顶层与 `env.preview` 均显式开启 `observability`（`enabled: true`）。Workers Cache 只开在专用入口 `PublicCache`（`exports.PublicCache.cache.enabled: true`）；混合入口 `default` 与 `WebEntry` 的 `cache.enabled: false` 作为纯网关，不承担缓存查找。
-- `default` 与 `WebEntry` 只把 4 条公开只读 `GET`（下列路径，任意入口）经 loopback `ctx.exports.PublicCache.fetch(request, { cf: { cacheKey } })` 转交给 `PublicCache`；其余请求直接走原有 Hono app。
-- 仅以下 `GET` 且返回 `200`、无 `Set-Cookie` 的响应下发边缘专用缓存头 `Cloudflare-CDN-Cache-Control`（只作用于 Cloudflare 边缘、不回传客户端）与服务端 `Cache-Tag`，同时给浏览器 `Cache-Control: no-store`（写完读取不到旧列表）：
-
-| 路径 | `Cloudflare-CDN-Cache-Control` | `Cache-Tag` |
-|---|---|---|
-| `/v1/cities` | `public, max-age=300, stale-while-revalidate=300` | `cities` |
-| `/v1/tags` | `public, max-age=300, stale-while-revalidate=300` | `tags` |
-| `/v1/locations`（列表） | `public, max-age=60, stale-while-revalidate=60` | `locations` |
-| `/v1/activities`（列表） | `public, max-age=30, stale-while-revalidate=30` | `activities` |
-
-- 其余 `/v1` 响应（含 `/v1/locations/{id}`、`/v1/activities/{id}` 详情、`/v1/me*`、`/v1/auth/*`、消息会话与所有 4xx/5xx）保持 `Cache-Control: no-store`，不会进入 Workers Cache；带 `Set-Cookie` 的响应即使路径命中也会走 `no-store`。缓存键由 `PublicCache` 入口、Worker 版本、路径与查询串组成，并显式包含请求 origin（`cf.cacheKey = origin + pathname + search`）：公开列表会按请求 origin 展开媒体 URL（`avatar_url` 等），不同入口域名的响应并非逐字节相同，因此按 origin 分区缓存。需要按数据变更主动失效时可用 `Cache-Tag` 配合缓存清除，目前未启用 `cross_version_cache`，每次部署会清空旧缓存。
+- `default` 与 `WebEntry` 只把匿名 `GET /v1/trpc/*` 请求中、逗号 batch 内全部属于公开读 procedure 的请求，经 loopback `ctx.exports.PublicCache.fetch(request, { cf: { cacheKey } })` 转交给 `PublicCache`；其余请求直接走 Hono app。公开 allowlist 为 `catalog.cities`（300s）、`catalog.tags`（300s）、`locations.list`（60s）和 `activities.list`（30s）。请求必须带 `batch=1`，且没有 `Authorization` 或 Cookie。
+- 公开 batch 返回 `200` 且无 `Set-Cookie` 时下发边缘专用 `Cloudflare-CDN-Cache-Control`（只作用于 Cloudflare 边缘、不回传客户端）与去重后的 `Cache-Tag`，同时给浏览器 `Cache-Control: no-store`。batch 使用其中最小 TTL；例如 `catalog.cities,activities.list` 使用 30s 并带 `cities,activities` 两个 tag。
+- 其余 `/v1` 响应（含详情、`me.*`、认证、消息会话、混合/私有 batch 与所有 4xx/5xx）保持 `Cache-Control: no-store`，不会进入 Workers Cache。缓存键由 `PublicCache` 入口、Worker 版本、完整路径/查询串和请求 origin 组成；公开列表会按请求 origin 展开媒体 URL，因此不同入口域名按 origin 分区缓存。
 
 ## 种子数据与管理员初始化
 
@@ -80,4 +72,4 @@ pnpm --filter @gomate/api run oauth:seed-client -- --remote --env preview
 ## 会话增量同步
 
 - `migrations/0004_conversation_updated_at.sql`：为 `conversation` 增加 `updated_at` 并回填 `MAX(created_at, 最新消息 created_at)`，建立 `(updated_at, id)` 索引；`message` 插入通过触发器推进 `updated_at`，活动成员变动与创建会话时显式推进。隐藏消息不改变 `updated_at`（保留插入时间）。
-- `GET /v1/conversations` 支持 `updated_since`（ISO 8601，返回 `updated_at >= updated_since` 的会话）与响应 `synced_at`（同一分页序列各页一致）；会话 DTO 返回 `updated_at`。部署新代码前需先对目标 D1 应用 0004 迁移（不触碰生产）。
+- tRPC `conversations.list` 支持 `updatedSince`（ISO 8601，返回 `updated_at >= updatedSince` 的会话）与响应 `synced_at`（同一分页序列各页一致）；会话 DTO 返回 `updated_at`。部署新代码前需先对目标 D1 应用 0004 迁移（不触碰生产）。

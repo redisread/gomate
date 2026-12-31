@@ -14,12 +14,12 @@ import { registerNoticeRoutes } from "./routes/notices";
 import { handleTrpcRequest } from "../trpc/adapter";
 import { AvatarSeedFileParamsSchema, AvatarSeedParamsSchema } from "./schemas";
 
-/**
- * Viewer-independent public reads that the PublicCache entrypoint may serve
- * from Cloudflare's Workers Cache. The edge directive permits 30s, 60s, or
- * 300s of edge staleness for these eventually consistent reads.
- */
-const PUBLIC_READ_CACHE: Record<string, { edgeCacheControl: string; tag: string }> = {
+interface PublicTrpcCachePolicy {
+  edgeCacheControl: string;
+  tag: string;
+}
+
+const LEGACY_PUBLIC_READ_CACHE: Record<string, PublicTrpcCachePolicy> = {
   "/v1/cities": {
     edgeCacheControl: "public, max-age=300, stale-while-revalidate=300",
     tag: "cities",
@@ -35,8 +35,44 @@ const PUBLIC_READ_CACHE: Record<string, { edgeCacheControl: string; tag: string 
   },
 };
 
-export function isPublicCachePath(pathname: string): boolean {
-  return Object.hasOwn(PUBLIC_READ_CACHE, pathname);
+const PUBLIC_TRPC_READS: Record<string, { ttlSeconds: number; tag: string }> = {
+  "catalog.cities": { ttlSeconds: 300, tag: "cities" },
+  "catalog.tags": { ttlSeconds: 300, tag: "tags" },
+  "locations.list": { ttlSeconds: 60, tag: "locations" },
+  "activities.list": { ttlSeconds: 30, tag: "activities" },
+};
+
+/**
+ * Returns the cache policy only for anonymous GET tRPC batches whose every
+ * procedure is viewer-independent. A cookie is excluded as well as bearer
+ * authorization so a Web session can never populate an anonymous cache key.
+ */
+export function publicTrpcCachePolicy(request: Request): PublicTrpcCachePolicy | null {
+  if (request.method !== "GET") return null;
+  if (request.headers.has("authorization") || request.headers.has("cookie")) return null;
+  const url = new URL(request.url);
+  const legacy = LEGACY_PUBLIC_READ_CACHE[url.pathname];
+  if (legacy) return legacy;
+  const pathname = url.pathname;
+  if (!pathname.startsWith("/v1/trpc/")) return null;
+  if (url.searchParams.get("batch") !== "1") return null;
+  const procedurePath = pathname.slice("/v1/trpc/".length);
+  if (procedurePath.length === 0) return null;
+  const procedures = procedurePath.split(",");
+  const policies = procedures.map((procedure) =>
+    Object.hasOwn(PUBLIC_TRPC_READS, procedure) ? PUBLIC_TRPC_READS[procedure] : undefined,
+  );
+  if (policies.some((policy) => policy === undefined)) return null;
+  const ttlSeconds = Math.min(...policies.map((policy) => policy!.ttlSeconds));
+  const tags = [...new Set(policies.map((policy) => policy!.tag))].join(",");
+  return {
+    edgeCacheControl: `public, max-age=${ttlSeconds}, stale-while-revalidate=${ttlSeconds}`,
+    tag: tags,
+  };
+}
+
+export function isPublicTrpcCacheRequest(request: Request): boolean {
+  return publicTrpcCachePolicy(request) !== null;
 }
 
 export function createApp(mode: EntryMode, deps: AppDeps = {}) {
@@ -65,12 +101,10 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
     headers.set("X-Request-Id", requestId);
     const path = c.req.path;
     const isApi = path === "/v1" || path.startsWith("/v1/");
-    // Default is no-store; routes that declare their own caching (immutable
-    // avatars) keep it. Only successful GETs of the four public read routes
-    // carry the edge-only cache policy: Cloudflare's cache honors
-    // Cloudflare-CDN-Cache-Control (and strips it before the client), while
-    // browsers always receive no-store so writes show up on the next read.
-    const publicCache = c.req.method === "GET" ? PUBLIC_READ_CACHE[path] : undefined;
+    // Default is no-store; only anonymous, viewer-independent tRPC reads carry
+    // an edge-only cache policy. Cloudflare honors the CDN directive (and strips
+    // it before the client), while browsers always receive no-store.
+    const publicCache = publicTrpcCachePolicy(c.req.raw);
     if (publicCache && c.res.status === 200 && !headers.has("Set-Cookie")) {
       headers.set("Cache-Control", "no-store");
       headers.set("Cloudflare-CDN-Cache-Control", publicCache.edgeCacheControl);
