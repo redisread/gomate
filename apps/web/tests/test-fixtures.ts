@@ -154,9 +154,32 @@ function trpcPath(procedure: string, input: Record<string, unknown>): string {
   if (procedure === "catalog.cities") return "/v1/cities";
   if (procedure === "catalog.tags") return "/v1/tags";
   if (procedure === "me.get") return "/v1/me";
-  if (procedure === "activities.get")
-    return `/v1/activities/${encodeURIComponent(String(input.id))}`;
+  if (procedure === "activities.get" || procedure === "activities.members")
+    return `/v1/activities/${encodeURIComponent(String(input.id))}${
+      procedure === "activities.members" ? "/members" : ""
+    }`;
   if (procedure === "locations.get") return `/v1/locations/${encodeURIComponent(String(input.id))}`;
+  if (procedure === "activities.patch")
+    return `/v1/activities/${encodeURIComponent(String(input.id))}`;
+  if (
+    procedure === "activities.join" ||
+    procedure === "activities.leave" ||
+    procedure === "activities.confirm" ||
+    procedure === "activities.cancel"
+  )
+    return `/v1/activities/${encodeURIComponent(String(input.id))}/${procedure.split(".")[1]}`;
+  if (procedure === "activities.removeMember")
+    return `/v1/activities/${encodeURIComponent(String(input.id))}/members/${encodeURIComponent(String(input.userId))}/remove`;
+  if (procedure === "activities.publish") return "/v1/activities";
+  if (procedure === "activities.myList") {
+    const query = new URLSearchParams();
+    if (typeof input.role === "string") query.set("role", input.role);
+    if (typeof input.when === "string") query.set("when", input.when);
+    if (typeof input.cursor === "string") query.set("cursor", input.cursor);
+    if (typeof input.limit === "number") query.set("limit", String(input.limit));
+    const suffix = query.toString();
+    return suffix.length > 0 ? `/v1/me/activities?${suffix}` : "/v1/me/activities";
+  }
   const query = new URLSearchParams();
   for (const [key, value] of [
     ["city_id", input.cityId],
@@ -183,7 +206,7 @@ export interface TrpcCall {
 }
 
 export function trpcCalls(
-  app: { requests: () => { method: string; url: string }[] },
+  app: { requests: () => { method: string; url: string; body?: string | null }[] },
   procedure?: string,
 ): TrpcCall[] {
   const calls: TrpcCall[] = [];
@@ -192,7 +215,8 @@ export function trpcCalls(
     if (!url.pathname.startsWith("/v1/trpc/")) continue;
     const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
     const encoded = url.searchParams.get("input");
-    const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
+    const rawInput = encoded ?? (request.method === "POST" ? request.body : null);
+    const inputs = rawInput ? (JSON.parse(rawInput) as Record<string, { json?: unknown }>) : {};
     for (const [index, name] of procedures.entries()) {
       const entry = inputs[String(index)] ?? (procedures.length === 1 ? inputs : undefined);
       const input = (
@@ -205,6 +229,56 @@ export function trpcCalls(
   return calls;
 }
 
+function trpcMethod(procedure: string): string {
+  return procedure === "activities.patch"
+    ? "PATCH"
+    : procedure === "activities.publish" ||
+        procedure === "activities.join" ||
+        procedure === "activities.leave" ||
+        procedure === "activities.confirm" ||
+        procedure === "activities.cancel" ||
+        procedure === "activities.removeMember"
+      ? "POST"
+      : "GET";
+}
+
+function trpcRestBody(procedure: string, input: Record<string, unknown>): unknown {
+  if (procedure === "activities.publish") {
+    return {
+      request_key: input.requestKey,
+      title: input.title,
+      description: input.description,
+      primary_location_id: input.primaryLocationId,
+      type: input.type,
+      tag_ids: input.tagIds,
+      starts_at: input.startsAt,
+      ends_at: input.endsAt,
+      capacity: input.capacity,
+      is_multi_stop: input.isMultiStop,
+    };
+  }
+  if (procedure === "activities.patch") {
+    return {
+      plan_revision: input.planRevision,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.type !== undefined ? { type: input.type } : {}),
+      ...(input.tagIds !== undefined ? { tag_ids: input.tagIds } : {}),
+      ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
+      ...(input.isMultiStop !== undefined ? { is_multi_stop: input.isMultiStop } : {}),
+      ...(input.startsAt !== undefined ? { starts_at: input.startsAt } : {}),
+      ...(input.endsAt !== undefined ? { ends_at: input.endsAt } : {}),
+      ...(input.primaryLocationId !== undefined
+        ? { primary_location_id: input.primaryLocationId }
+        : {}),
+    };
+  }
+  if (procedure === "activities.join" || procedure === "activities.confirm") {
+    return { plan_revision: input.planRevision };
+  }
+  return {};
+}
+
 function trpcNetwork(network: Net): Net {
   const handler = async (request: Req) => {
     const url = new URL(request.url);
@@ -215,7 +289,8 @@ function trpcNetwork(network: Net): Net {
     }
     const encoded = url.searchParams.get("input");
     const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
-    const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
+    const rawInput = encoded ?? (request.method === "POST" ? request.body : null);
+    const inputs = rawInput ? (JSON.parse(rawInput) as Record<string, { json?: unknown }>) : {};
     const results: unknown[] = [];
     let maxDelay = 0;
     for (const [index, procedure] of procedures.entries()) {
@@ -226,7 +301,8 @@ function trpcNetwork(network: Net): Net {
           : (inputEntry ?? {})
       ) as Record<string, unknown>;
       const restUrl = new URL(trpcPath(procedure, input), request.url);
-      const fixture = networkMatch(network, "GET", restUrl.toString());
+      const restMethod = trpcMethod(procedure);
+      const fixture = networkMatch(network, restMethod, restUrl.toString());
       if (fixture === undefined) {
         if (procedure === "me.get") {
           const sessionUrl = new URL("/v1/auth/get-session", request.url).toString();
@@ -275,7 +351,9 @@ function trpcNetwork(network: Net): Net {
       }
       const response = (await networkResponse(fixture, {
         ...request,
+        method: restMethod,
         url: restUrl.toString(),
+        body: JSON.stringify(trpcRestBody(procedure, input)),
       })) as {
         status?: number;
         headers?: Record<string, string>;

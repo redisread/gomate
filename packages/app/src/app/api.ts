@@ -7,17 +7,14 @@ import {
   createTrpcClient,
   trpcErrorToApiError,
   apiRequest as sendRequest,
-  type ActivityMemberList,
   type ApiRequestOptions,
   type ApiResponse,
   type ConversationList,
   type MessageList,
-  type MyActivityList,
   type NoticePage,
   type NoticeReadAllResult,
   type NoticeReadResult,
   type ReadState,
-  type RemoveMemberResult,
 } from "@gomate/api-client";
 import type { ActivitiesListInput, LocationsListInput } from "@gomate/api-client";
 import type {
@@ -273,10 +270,7 @@ export async function getActivity(id: string): Promise<ActivityDetail> {
 }
 
 export async function getActivityMembers(id: string): Promise<ActivityMember[]> {
-  const { data } = await apiRequest<ActivityMemberList>(
-    `/v1/activities/${encodeURIComponent(id)}/members`,
-    { origin: apiOrigin() },
-  );
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().activities.members.query({ id }));
   return Array.isArray(data?.items) ? data.items : [];
 }
 
@@ -355,48 +349,27 @@ export async function sendVerificationEmailNative(): Promise<void> {
 }
 
 export async function joinActivity(id: string, planRevision: number): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(
-    `/v1/activities/${encodeURIComponent(id)}/join`,
-    {
-      origin: apiOrigin(),
-      method: "POST",
-      body: { plan_revision: planRevision },
-    },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().activities.join.mutate({ id, planRevision }));
 }
 
 export async function leaveActivity(id: string): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(
-    `/v1/activities/${encodeURIComponent(id)}/leave`,
-    { origin: apiOrigin(), method: "POST", body: {} },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().activities.leave.mutate({ id }));
 }
 
 export async function confirmActivity(id: string, planRevision: number): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(
-    `/v1/activities/${encodeURIComponent(id)}/confirm`,
-    { origin: apiOrigin(), method: "POST", body: { plan_revision: planRevision } },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().activities.confirm.mutate({ id, planRevision }));
 }
 
 export async function cancelActivity(id: string): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(
-    `/v1/activities/${encodeURIComponent(id)}/cancel`,
-    { origin: apiOrigin(), method: "POST", body: {} },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().activities.cancel.mutate({ id }));
 }
 
 export async function removeActivityMember(
   id: string,
   userId: string,
 ): Promise<{ removed: boolean; user_id: string }> {
-  const { data } = await apiRequest<Partial<RemoveMemberResult>>(
-    `/v1/activities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/remove`,
-    { origin: apiOrigin(), method: "POST", body: {} },
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().activities.removeMember.mutate({ id, userId }),
   );
   return { removed: data?.removed === true, user_id: data?.user_id ?? userId };
 }
@@ -416,12 +389,20 @@ export interface PublishActivityInput {
 }
 
 export async function publishActivity(input: PublishActivityInput): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>("/v1/activities", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: input,
-  });
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().activities.publish.mutate({
+      requestKey: input.request_key,
+      title: input.title,
+      description: input.description,
+      primaryLocationId: input.primary_location_id,
+      type: input.type as "travel" | "citywalk" | "hiking" | "food_and_drink" | "other",
+      tagIds: input.tag_ids,
+      startsAt: input.starts_at,
+      endsAt: input.ends_at,
+      capacity: input.capacity,
+      isMultiStop: input.is_multi_stop,
+    }),
+  );
 }
 
 /** Contract §3.2 edit payload: only supplied fields change. */
@@ -442,12 +423,27 @@ export async function patchActivity(
   id: string,
   input: PatchActivityInput,
 ): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(`/v1/activities/${encodeURIComponent(id)}`, {
-    origin: apiOrigin(),
-    method: "PATCH",
-    body: input,
-  });
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().activities.patch.mutate({
+      id,
+      planRevision: input.plan_revision,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.type !== undefined
+        ? {
+            type: input.type as "travel" | "citywalk" | "hiking" | "food_and_drink" | "other",
+          }
+        : {}),
+      ...(input.tag_ids !== undefined ? { tagIds: input.tag_ids } : {}),
+      ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
+      ...(input.is_multi_stop !== undefined ? { isMultiStop: input.is_multi_stop } : {}),
+      ...(input.starts_at !== undefined ? { startsAt: input.starts_at } : {}),
+      ...(input.ends_at !== undefined ? { endsAt: input.ends_at } : {}),
+      ...(input.primary_location_id !== undefined
+        ? { primaryLocationId: input.primary_location_id }
+        : {}),
+    }),
+  );
 }
 
 export interface MyActivitiesParams {
@@ -458,19 +454,17 @@ export interface MyActivitiesParams {
 }
 
 export async function listMyActivities(params: MyActivitiesParams): Promise<Paged<ActivityDetail>> {
-  const path = withQuery("/v1/me/activities", {
-    role: params.role ?? null,
-    when: params.when ?? null,
-    cursor: params.cursor ?? null,
-    limit: params.limit !== undefined ? String(params.limit) : null,
-  });
-  const { data } = await apiRequest<MyActivityList>(path, { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().activities.myList.query({
+      ...(params.role !== undefined && params.role !== null ? { role: params.role } : {}),
+      ...(params.when !== undefined && params.when !== null ? { when: params.when } : {}),
+      cursor: params.cursor ?? null,
+      limit: params.limit ?? 20,
+    }),
+  );
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
+    next_cursor: data?.next_cursor ?? null,
   };
 }
 

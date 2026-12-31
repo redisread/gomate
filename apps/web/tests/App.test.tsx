@@ -170,8 +170,7 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
 
   // 4. Signing in does not join by itself: the user must press 加入活动.
   expect(joinBody).toBe(null);
-  const beforeJoin = app.requests();
-  expect(beforeJoin.some((r) => r.url.endsWith(`/v1/activities/${ACTIVITY_ID}/join`))).toBe(false);
+  expect(trpcCalls(app, "activities.join")).toHaveLength(0);
 
   // 5. Explicit join carries the plan revision the client just saw.
   await app.press("id:join");
@@ -180,17 +179,10 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
   expect(app.texts()).toContain("已加入，等发起人确认成行");
   expect(app.shows("id:join")).toBe(false);
 
-  const joined = app.requests();
-  const joinRequest = joined.find((r) => r.url.endsWith(`/v1/activities/${ACTIVITY_ID}/join`));
-  expect(joinRequest?.method).toBe("POST");
-  const actionRequests = joined
-    .map((r) => `${r.method} ${r.url.split("/v1/")[1] ?? ""}`)
-    .filter((entry) => entry.includes(" activities/") || entry === "POST auth/sign-in/email");
-  expect(actionRequests).toEqual([
-    "POST auth/sign-in/email",
-    `POST activities/${ACTIVITY_ID}/join`,
-    `GET activities/${ACTIVITY_ID}/members`,
-  ]);
+  const joinCall = trpcCalls(app, "activities.join")[0];
+  expect(joinCall?.request.method).toBe("POST");
+  expect(joinCall?.input).toEqual({ id: ACTIVITY_ID, planRevision: 1 });
+  expect(trpcCalls(app, "activities.members")).toHaveLength(1);
   expect(trpcCalls(app, "activities.get").length).toBe(2);
 });
 

@@ -17,6 +17,18 @@ function trpcUrl(procedure: string, input: unknown): string {
   return `/v1/trpc/${procedure}?batch=1&input=${encoded}`;
 }
 
+function trpcMutationUrl(procedure: string): string {
+  return `/v1/trpc/${procedure}?batch=1`;
+}
+
+function trpcMutation(procedure: string, input: unknown, token: string): Promise<Response> {
+  return api(trpcMutationUrl(procedure), {
+    method: "POST",
+    headers: { ...bearer(token), "content-type": "application/json" },
+    body: JSON.stringify({ 0: input }),
+  });
+}
+
 interface TrpcBatchItem {
   result?: { data?: unknown };
   error?: unknown;
@@ -188,6 +200,136 @@ describe("tRPC transport boundary", () => {
       (await readBatch(missingActivity).then((item) => item.error as { data?: { code?: string } }))
         .data?.code,
     ).toBe("not_found");
+  });
+
+  it("serves the complete activities domain through tRPC with auth and business errors preserved", async () => {
+    const { locationId } = await seedCatalog();
+    const host = await createBearerUser("trpc-activity-host@example.com", "Activity Host");
+    const member = await createBearerUser("trpc-activity-member@example.com", "Activity Member");
+    const startsAt = futureIso(48);
+    const endsAt = futureIso(50);
+
+    const published = await trpcMutation(
+      "activities.publish",
+      {
+        requestKey: "trpc-activity-domain",
+        title: "tRPC 活动域",
+        description: "活动域迁移测试",
+        primaryLocationId: locationId,
+        type: "citywalk",
+        tagIds: [],
+        startsAt,
+        endsAt,
+        capacity: 3,
+        isMultiStop: false,
+      },
+      host.token,
+    );
+    expect(published.status).toBe(200);
+    const publishedBody = (await readBatch(published)).result?.data as {
+      id: string;
+      plan_revision: number;
+      title: string;
+    };
+    expect(publishedBody.title).toBe("tRPC 活动域");
+
+    const activityId = publishedBody.id;
+    const hosted = await api(
+      trpcUrl("activities.myList", {
+        role: "hosted",
+        when: "upcoming",
+        limit: 20,
+        cursor: null,
+      }),
+      { headers: bearer(host.token) },
+    );
+    expect(hosted.status).toBe(200);
+    expect(((await readBatch(hosted)).result?.data as { items: { id: string }[] }).items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: activityId })]),
+    );
+
+    const hostMembers = await api(trpcUrl("activities.members", { id: activityId }), {
+      headers: bearer(host.token),
+    });
+    expect(hostMembers.status).toBe(200);
+    expect(
+      ((await readBatch(hostMembers)).result?.data as { items: { user_id: string }[] }).items,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ user_id: host.userId })]));
+
+    const patched = await trpcMutation(
+      "activities.patch",
+      { id: activityId, planRevision: publishedBody.plan_revision, title: "tRPC 活动域（已编辑）" },
+      host.token,
+    );
+    expect(patched.status).toBe(200);
+    expect(((await readBatch(patched)).result?.data as { title: string }).title).toBe(
+      "tRPC 活动域（已编辑）",
+    );
+
+    const joined = await trpcMutation(
+      "activities.join",
+      { id: activityId, planRevision: 1 },
+      member.token,
+    );
+    expect(joined.status).toBe(200);
+    expect(
+      ((await readBatch(joined)).result?.data as { viewer?: { role?: string } }).viewer?.role,
+    ).toBe("member");
+
+    const memberView = await api(trpcUrl("activities.members", { id: activityId }), {
+      headers: bearer(member.token),
+    });
+    expect(
+      ((await readBatch(memberView)).result?.data as { items: { user_id: string }[] }).items,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ user_id: member.userId })]));
+
+    const left = await trpcMutation("activities.leave", { id: activityId }, member.token);
+    expect(left.status).toBe(200);
+    expect(
+      ((await readBatch(left)).result?.data as { viewer?: { role?: string } }).viewer?.role,
+    ).toBe("former_member");
+
+    const rejoined = await trpcMutation(
+      "activities.join",
+      { id: activityId, planRevision: 1 },
+      member.token,
+    );
+    expect(rejoined.status).toBe(200);
+
+    const removed = await trpcMutation(
+      "activities.removeMember",
+      { id: activityId, userId: member.userId },
+      host.token,
+    );
+    expect(
+      (await readBatch(removed)).result?.data as { removed: boolean; user_id: string },
+    ).toEqual({
+      removed: true,
+      user_id: member.userId,
+    });
+
+    const confirmed = await trpcMutation(
+      "activities.confirm",
+      { id: activityId, planRevision: 1 },
+      host.token,
+    );
+    expect(confirmed.status).toBe(200);
+    expect(((await readBatch(confirmed)).result?.data as { lifecycle: string }).lifecycle).toBe(
+      "confirmed",
+    );
+
+    const cancelled = await trpcMutation("activities.cancel", { id: activityId }, host.token);
+    expect(cancelled.status).toBe(200);
+    expect(((await readBatch(cancelled)).result?.data as { lifecycle: string }).lifecycle).toBe(
+      "cancelled",
+    );
+
+    const anonymous = await api(trpcUrl("activities.myList", { limit: 20, cursor: null }));
+    expect(anonymous.status).toBe(401);
+    expect(
+      (await readBatch(anonymous).then((item) => item.error as { data?: { code?: string } })).data
+        ?.code,
+    ).toBe("unauthenticated");
   });
 
   it("keeps cursor pagination on activities.list", async () => {
