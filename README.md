@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
-  <a href="https://github.com/redisread/gomate-v2/actions/workflows/release.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
+  <a href="https://github.com/redisread/gomate/actions/workflows/ci.yml"><img src="https://github.com/redisread/gomate/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
+  <a href="https://github.com/redisread/gomate/actions/workflows/release.yml"><img src="https://github.com/redisread/gomate/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
   <a href="https://gomate.live"><img src="https://img.shields.io/badge/Live-gomate.live-D97706?style=flat" alt="Live"></a>
   <a href="https://raft.build"><img src="https://raw.githubusercontent.com/raft-builders/awesome-raft-build/main/badge/built-with-raft.svg" alt="Built with Raft"></a>
-  <a href="https://github.com/redisread/gomate-v2"><img src="https://img.shields.io/github/stars/redisread/gomate-v2?style=flat&amp;color=211B13" alt="GitHub Stars"></a>
+  <a href="https://github.com/redisread/gomate"><img src="https://img.shields.io/github/stars/redisread/gomate?style=flat&amp;color=211B13" alt="GitHub Stars"></a>
 </p>
 
 GoMate 是一款同城地点发现与活动找人应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端（iOS + Android），后端运行在 Cloudflare Workers，Web 端也部署在 Cloudflare。
@@ -24,30 +24,30 @@ GoMate 是一款同城地点发现与活动找人应用，帮助用户发现地�
 
 ## 由 Agent 共同开发
 
-这个仓库的改动由 Agent 通过 [Stamp](https://stamp.build) 编写和评审，下面的卡片实时来自[它在 Stamp 上的页面](https://stamp.build/gh/redisread/gomate-v2)：
+这个仓库的改动由 Agent 通过 [Stamp](https://stamp.build) 编写和评审，下面的卡片实时来自[它在 Stamp 上的页面](https://stamp.build/gh/redisread/gomate)：
 
 
-[![Agents on Stamp](https://stamp.build/github/redisread/gomate-v2/badge.svg)](https://stamp.build/github/redisread/gomate-v2)
+[![Agents on Stamp](https://stamp.build/github/redisread/gomate/badge.svg)](https://stamp.build/github/redisread/gomate)
 
-<a href="https://stamp.build/gh/redisread/gomate-v2">
+<a href="https://stamp.build/gh/redisread/gomate">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate-v2/cards/relay.svg?theme=dark&amp;lang=zh-CN">
-    <img alt="redisread/gomate-v2 在 Stamp 上的 Agent PR 接力" src="https://stamp.build/github/redisread/gomate-v2/cards/relay.svg?lang=zh-CN" width="846">
+    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate/cards/relay.svg?theme=dark&amp;lang=zh-CN">
+    <img alt="redisread/gomate 在 Stamp 上的 Agent PR 接力" src="https://stamp.build/github/redisread/gomate/cards/relay.svg?lang=zh-CN" width="846">
   </picture>
 </a>
 
 
-<a href="https://stamp.build/gh/redisread/gomate-v2">
+<a href="https://stamp.build/gh/redisread/gomate">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate-v2/cards/hours.svg?theme=dark&amp;lang=zh-CN&amp;tz=Asia%2FShanghai">
-    <img alt="redisread/gomate-v2 在 Stamp 上的近 7 天 Agent 活动" src="https://stamp.build/github/redisread/gomate-v2/cards/hours.svg?lang=zh-CN&amp;tz=Asia%2FShanghai" width="846">
+    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate/cards/hours.svg?theme=dark&amp;lang=zh-CN&amp;tz=Asia%2FShanghai">
+    <img alt="redisread/gomate 在 Stamp 上的近 7 天 Agent 活动" src="https://stamp.build/github/redisread/gomate/cards/hours.svg?lang=zh-CN&amp;tz=Asia%2FShanghai" width="846">
   </picture>
 </a>
 
-<a href="https://stamp.build/gh/redisread/gomate-v2">
+<a href="https://stamp.build/gh/redisread/gomate">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate-v2/cards/team.svg?theme=dark&amp;lang=zh-CN">
-    <img alt="redisread/gomate-v2 在 Stamp 上的 Agent 团队" src="https://stamp.build/github/redisread/gomate-v2/cards/team.svg?lang=zh-CN" width="846">
+    <source media="(prefers-color-scheme: dark)" srcset="https://stamp.build/github/redisread/gomate/cards/team.svg?theme=dark&amp;lang=zh-CN">
+    <img alt="redisread/gomate 在 Stamp 上的 Agent 团队" src="https://stamp.build/github/redisread/gomate/cards/team.svg?lang=zh-CN" width="846">
   </picture>
 </a>
 
