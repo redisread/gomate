@@ -119,6 +119,38 @@ describe("tRPC transport boundary", () => {
     expect((body.result?.data as { user_id?: string }).user_id).toBe(user.userId);
   });
 
+  it("rejects Web tRPC mutations without the app Origin or from another Origin", async () => {
+    const body = JSON.stringify({
+      0: {
+        requestKey: "trpc-origin-check",
+        title: "Origin check",
+        description: "",
+        primaryLocationId: "missing-location",
+        type: "citywalk",
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(50),
+        capacity: 3,
+        isMultiStop: false,
+      },
+    });
+    const missingOrigin = await web("/v1/trpc/activities.publish?batch=1", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    expect(missingOrigin.status).toBe(403);
+    expect(((await missingOrigin.json()) as { code?: string }).code).toBe("origin_not_allowed");
+
+    const crossOrigin = await web("/v1/trpc/activities.publish?batch=1", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.gomate.test" },
+      body,
+    });
+    expect(crossOrigin.status).toBe(403);
+    expect(((await crossOrigin.json()) as { code?: string }).code).toBe("origin_not_allowed");
+  });
+
   it("serves the public catalog, location, and activity read procedures", async () => {
     const { cityId, locationId } = await seedCatalog();
     const host = await createBearerUser("trpc-public-reads@example.com", "Public Read Host");
@@ -233,6 +265,25 @@ describe("tRPC transport boundary", () => {
     };
     expect(publishedBody.title).toBe("tRPC 活动域");
 
+    const replayed = await trpcMutation(
+      "activities.publish",
+      {
+        requestKey: "trpc-activity-domain",
+        title: "tRPC 活动域",
+        description: "活动域迁移测试",
+        primaryLocationId: locationId,
+        type: "citywalk",
+        tagIds: [],
+        startsAt,
+        endsAt,
+        capacity: 3,
+        isMultiStop: false,
+      },
+      host.token,
+    );
+    expect(replayed.status).toBe(200);
+    expect(((await readBatch(replayed)).result?.data as { id: string }).id).toBe(publishedBody.id);
+
     const activityId = publishedBody.id;
     const hosted = await api(
       trpcUrl("activities.myList", {
@@ -255,6 +306,18 @@ describe("tRPC transport boundary", () => {
     expect(
       ((await readBatch(hostMembers)).result?.data as { items: { user_id: string }[] }).items,
     ).toEqual(expect.arrayContaining([expect.objectContaining({ user_id: host.userId })]));
+
+    const stalePatch = await trpcMutation(
+      "activities.patch",
+      { id: activityId, planRevision: publishedBody.plan_revision + 1, title: "过期编辑" },
+      host.token,
+    );
+    expect(stalePatch.status).toBe(409);
+    const staleError = (await readBatch(stalePatch)).error as {
+      data?: { code?: string; stack?: string };
+    };
+    expect(staleError.data?.code).toBe("plan_changed");
+    expect(staleError.data?.stack).toBeUndefined();
 
     const patched = await trpcMutation(
       "activities.patch",
