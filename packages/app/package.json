@@ -24,7 +24,6 @@
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*",
-    "@gomate/api-contract": "workspace:*",
     "qrcode-generator": "2.0.4"
   }
 }

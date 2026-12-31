@@ -43,7 +43,7 @@ export const PatchMeBodySchema = z
 export const CitySchema = z.object(ContractCitySchema.shape).openapi("City");
 export const TagSchema = z.object(ContractTagSchema.shape).openapi("Tag");
 export const LocationPublicSchema = z
-  .object(ContractLocationPublicSchema.shape)
+  .object({ ...ContractLocationPublicSchema.shape, tags: z.array(TagSchema) })
   .openapi("LocationPublic");
 
 export const ActivityTypeSchema = ContractActivityTypeSchema;

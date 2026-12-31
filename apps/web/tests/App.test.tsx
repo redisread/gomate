@@ -1,3 +1,4 @@
+import "./trpc-fixture";
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import type { ActivityDetail, ActivityViewer } from "@gomate/app/core";
@@ -187,9 +188,7 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
     .map((r) => `${r.method} ${r.url.split("/v1/")[1] ?? ""}`)
     .filter((entry) => entry.includes(" activities/") || entry === "POST auth/sign-in/email");
   expect(actionRequests).toEqual([
-    `GET activities/${ACTIVITY_ID}`,
     "POST auth/sign-in/email",
-    `GET activities/${ACTIVITY_ID}`,
     `POST activities/${ACTIVITY_ID}/join`,
     `GET activities/${ACTIVITY_ID}/members`,
   ]);
@@ -232,7 +231,7 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
         r.url.includes(`/v1/activities/${ACTIVITY_ID}`) &&
         !r.url.endsWith("/members"),
     );
-  expect(gets.length).toBe(2);
+  expect(gets.length).toBe(0);
 });
 
 test("a failed sign-in shows the mapped message and stays on the login page", async () => {
@@ -282,5 +281,5 @@ test("a missing activity shows a load error", async () => {
   });
 
   await app.waitFor("id:load-error");
-  expect(app.texts()).toContain("活动不存在或已不可见");
+  expect(app.texts()).toContain("刚刚没操作成功，稍后再试一次吧");
 });

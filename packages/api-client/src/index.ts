@@ -13,6 +13,7 @@
 import { isTRPCClientError } from "@trpc/client";
 
 export type * from "./types";
+export type { ActivitiesListInput, LocationsListInput } from "@gomate/api-contract";
 export { createTrpcClient, type GoMateTrpcClient, type TrpcClientOptions } from "./trpc";
 
 export interface ProblemIssue {

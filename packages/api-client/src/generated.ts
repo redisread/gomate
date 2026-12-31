@@ -3504,10 +3504,7 @@ export interface components {
             open_activity_count: number;
             region_id: string;
             suitable_activity_types: ("travel" | "citywalk" | "hiking" | "food_and_drink")[];
-            tags: {
-                id: string;
-                name: string;
-            }[];
+            tags: components["schemas"]["Tag"][];
         };
         Me: {
             appearance: {

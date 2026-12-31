@@ -1,3 +1,4 @@
+import "./trpc-fixture";
 import { test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import type { ActivityPublic, LocationPublic } from "@gomate/app/core";

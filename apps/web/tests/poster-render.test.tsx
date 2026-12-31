@@ -1,3 +1,4 @@
+import "./trpc-fixture";
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import { POSTER_COPY } from "@gomate/app/core";

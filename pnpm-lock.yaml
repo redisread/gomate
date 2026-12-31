@@ -137,9 +137,6 @@ importers:
       '@gomate/api-client':
         specifier: workspace:*
         version: link:../api-client
-      '@gomate/api-contract':
-        specifier: workspace:*
-        version: link:../api-contract
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4
