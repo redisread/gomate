@@ -123,7 +123,7 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
   }
 
   const handleTrpc = (c: AppContext) =>
-    handleTrpcRequest(c.req.raw, c.env, mode, c.get("requestId") as string);
+    handleTrpcRequest(c.req.raw, c.env, mode, c.get("requestId") as string, deps.mailAdapter);
   app.all("/v1/trpc", handleTrpc);
   app.all("/v1/trpc/*", handleTrpc);
 

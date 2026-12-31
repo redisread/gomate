@@ -9,8 +9,6 @@ import {
   apiRequest as sendRequest,
   type ApiRequestOptions,
   type ApiResponse,
-  type ConversationList,
-  type MessageList,
   type NoticePage,
   type NoticeReadAllResult,
   type NoticeReadResult,
@@ -341,11 +339,7 @@ export async function sendVerificationEmail(email: string): Promise<void> {
 
 /** Native hosts: sends the verification email to the signed-in user (204). */
 export async function sendVerificationEmailNative(): Promise<void> {
-  await apiRequest<unknown>("/v1/me/verification-email", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: {},
-  });
+  await withRuntimeTrpcAuth(() => getTrpcClient().me.sendVerificationEmail.mutate());
 }
 
 export async function joinActivity(id: string, planRevision: number): Promise<ActivityDetail> {
@@ -480,12 +474,7 @@ export interface PatchMeInput {
 }
 
 export async function patchMe(input: PatchMeInput): Promise<Me> {
-  const { data } = await apiRequest<Me>("/v1/me", {
-    origin: apiOrigin(),
-    method: "PATCH",
-    body: input,
-  });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().me.patch.mutate(input)) as Promise<Me>;
 }
 
 /** Uploads a validated, re-encoded avatar image (multipart `file` field). */
@@ -498,32 +487,25 @@ export async function uploadAvatar(file: Blob, fileName: string): Promise<Me> {
 
 /** Clears the custom avatar and returns the default-avatar `Me`. */
 export async function deleteMyAvatar(): Promise<Me> {
-  const { data } = await apiRequest<Me>("/v1/me/avatar", {
-    origin: apiOrigin(),
-    method: "DELETE",
-  });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().me.deleteAvatar.mutate()) as Promise<Me>;
 }
 
 /** Saves a client-generated Doodles avatar seed and returns the updated `Me`. */
 export async function saveGeneratedAvatar(seed: string): Promise<Me> {
-  const { data } = await apiRequest<Me>("/v1/me/avatar/generated", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: { seed },
-  });
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().me.saveGeneratedAvatar.mutate({ seed }),
+  ) as Promise<Me>;
 }
 
 /** Phase 2 §4–§5: messaging and formal notices. */
 
 export async function getUnread(): Promise<Unread> {
-  const { data } = await apiRequest<Unread>("/v1/me/unread", { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().me.unread.query());
   return {
-    total: Number(data?.total ?? 0),
-    direct: Number(data?.direct ?? 0),
-    activity_group: Number(data?.activity_group ?? 0),
-    notices: Number(data?.notices ?? 0),
+    total: Number((data as Unread)?.total ?? 0),
+    direct: Number((data as Unread)?.direct ?? 0),
+    activity_group: Number((data as Unread)?.activity_group ?? 0),
+    notices: Number((data as Unread)?.notices ?? 0),
   };
 }
 
@@ -542,39 +524,34 @@ export interface ConversationListPage extends Paged<Conversation> {
 export async function listConversations(
   params: ConversationListParams = {},
 ): Promise<ConversationListPage> {
-  const path = withQuery("/v1/conversations", {
-    cursor: params.cursor ?? null,
-    limit: params.limit !== undefined ? String(params.limit) : null,
-    updated_since: params.updated_since ?? null,
-  });
-  const { data } = await apiRequest<ConversationList>(path, { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.list.query({
+      cursor: params.cursor ?? null,
+      limit: params.limit ?? 20,
+      updatedSince: params.updated_since ?? null,
+    }),
+  );
+  const page = data as ConversationListPage;
   return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
-    synced_at:
-      typeof data?.synced_at === "string" && data.synced_at.length > 0 ? data.synced_at : null,
+    items: Array.isArray(page?.items) ? page.items : [],
+    next_cursor: page?.next_cursor ?? null,
+    synced_at: page?.synced_at ?? null,
   };
 }
 
 export async function getConversation(id: string): Promise<Conversation> {
-  const { data } = await apiRequest<Conversation>(`/v1/conversations/${encodeURIComponent(id)}`, {
-    origin: apiOrigin(),
-  });
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.get.query({ id }),
+  ) as Promise<Conversation>;
 }
 
 export async function updateConversationAnnouncement(
   id: string,
   body: string | null,
 ): Promise<Conversation> {
-  const { data } = await apiRequest<Conversation>(
-    `/v1/conversations/${encodeURIComponent(id)}/announcement`,
-    { origin: apiOrigin(), method: "PUT", body: { body } },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.updateAnnouncement.mutate({ id, body }),
+  ) as Promise<Conversation>;
 }
 
 export async function markConversationRead(
@@ -582,19 +559,16 @@ export async function markConversationRead(
   lastReadMessageId: string,
   joinNo?: number | null,
 ): Promise<{ last_read_message_id: string | null; unread_count: number }> {
-  const body: Record<string, unknown> = { last_read_message_id: lastReadMessageId };
-  if (joinNo !== undefined && joinNo !== null) body.join_no = joinNo;
-  const { data } = await apiRequest<Partial<ReadState>>(
-    `/v1/conversations/${encodeURIComponent(id)}/read`,
-    {
-      origin: apiOrigin(),
-      method: "POST",
-      body,
-    },
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.markRead.mutate({
+      id,
+      lastReadMessageId,
+      joinNo: joinNo ?? undefined,
+    }),
   );
   return {
-    last_read_message_id: data?.last_read_message_id ?? null,
-    unread_count: Number(data?.unread_count ?? 0),
+    last_read_message_id: (data as Partial<ReadState>)?.last_read_message_id ?? null,
+    unread_count: Number((data as Partial<ReadState>)?.unread_count ?? 0),
   };
 }
 
@@ -608,18 +582,18 @@ export async function listMessages(
   conversationId: string,
   params: MessagePageParams = {},
 ): Promise<Paged<Message>> {
-  const path = withQuery(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
-    limit: params.limit !== undefined ? String(params.limit) : null,
-    before: params.before ?? null,
-    after: params.after ?? null,
-  });
-  const { data } = await apiRequest<MessageList>(path, { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.listMessages.query({
+      conversationId,
+      limit: params.limit ?? 30,
+      before: params.before ?? null,
+      after: params.after ?? null,
+    }),
+  );
+  const page = data as Paged<Message>;
   return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
+    items: Array.isArray(page?.items) ? page.items : [],
+    next_cursor: page?.next_cursor ?? null,
   };
 }
 
@@ -633,19 +607,14 @@ export async function sendMessage(
   conversationId: string,
   input: SendMessageInput,
 ): Promise<{ message: Message; replayed: boolean }> {
-  const { data, status } = await apiRequest<Message>(
-    `/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
-    {
-      origin: apiOrigin(),
-      method: "POST",
-      body: {
-        op_key: input.op_key,
-        body: input.body,
-        context_activity_id: input.context_activity_id ?? null,
-      },
-    },
-  );
-  return { message: data, replayed: status === 200 };
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.sendMessage.mutate({
+      conversationId,
+      opKey: input.op_key,
+      body: input.body,
+      contextActivityId: input.context_activity_id ?? null,
+    }),
+  ) as Promise<{ message: Message; replayed: boolean }>;
 }
 
 export async function askHost(
@@ -653,18 +622,13 @@ export async function askHost(
   opKey: string,
   body: string,
 ): Promise<AskHostResult> {
-  const { data } = await apiRequest<AskHostResult>(
-    `/v1/activities/${encodeURIComponent(activityId)}/ask-host`,
-    { origin: apiOrigin(), method: "POST", body: { op_key: opKey, body } },
-  );
-  return data;
+  return withRuntimeTrpcAuth(() =>
+    getTrpcClient().conversations.askHost.mutate({ activityId, opKey, body }),
+  ) as Promise<AskHostResult>;
 }
 
 export async function unblockUser(userId: string): Promise<void> {
-  await apiRequest<unknown>(`/v1/me/blocks/${encodeURIComponent(userId)}`, {
-    origin: apiOrigin(),
-    method: "DELETE",
-  });
+  await withRuntimeTrpcAuth(() => getTrpcClient().me.unblockUser.mutate({ userId }));
 }
 
 export interface NoticeListParams {
@@ -673,43 +637,33 @@ export interface NoticeListParams {
 }
 
 export async function listNotices(params: NoticeListParams = {}): Promise<NoticePage> {
-  const path = withQuery("/v1/notices", {
-    cursor: params.cursor ?? null,
-    limit: params.limit !== undefined ? String(params.limit) : null,
-  });
-  const { data } = await apiRequest<NoticePage>(path, { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() =>
+    getTrpcClient().notices.list.query({
+      limit: params.limit ?? 20,
+      cursor: params.cursor ?? null,
+    }),
+  );
+  const page = data as NoticePage;
   return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
-    unread_count: Number(data?.unread_count ?? 0),
+    items: Array.isArray(page?.items) ? page.items : [],
+    next_cursor: page?.next_cursor ?? null,
+    unread_count: Number(page?.unread_count ?? 0),
   };
 }
 
 export async function getNotice(id: string): Promise<Notice> {
-  const { data } = await apiRequest<Notice>(`/v1/notices/${encodeURIComponent(id)}`, {
-    origin: apiOrigin(),
-  });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().notices.get.query({ id })) as Promise<Notice>;
 }
 
 export async function markNoticeRead(id: string): Promise<{ id: string; read_at: string | null }> {
-  const { data } = await apiRequest<Partial<NoticeReadResult>>(
-    `/v1/notices/${encodeURIComponent(id)}/read`,
-    { origin: apiOrigin(), method: "POST", body: {} },
-  );
-  return { id: data?.id ?? id, read_at: data?.read_at ?? null };
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().notices.markRead.mutate({ id }));
+  const result = data as Partial<NoticeReadResult>;
+  return { id: result?.id ?? id, read_at: result?.read_at ?? null };
 }
 
 export async function markAllNoticesRead(): Promise<number> {
-  const { data } = await apiRequest<NoticeReadAllResult>("/v1/notices/read-all", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: {},
-  });
-  return Number(data?.updated ?? 0);
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().notices.markAllRead.mutate());
+  return Number((data as NoticeReadAllResult)?.updated ?? 0);
 }
 
 export async function verifyEmailToken(token: string): Promise<void> {

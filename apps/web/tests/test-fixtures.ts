@@ -123,7 +123,10 @@ export function baseShell(
       status: 200,
       body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
     },
-    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/conversations?*": {
+      status: 200,
+      body: { items: [], next_cursor: null, synced_at: "2026-06-01T04:00:00.000Z" },
+    },
     "GET */v1/notices?*": {
       status: 200,
       body: { items: [], next_cursor: null, unread_count: 0 },
@@ -180,6 +183,56 @@ function trpcPath(procedure: string, input: Record<string, unknown>): string {
     const suffix = query.toString();
     return suffix.length > 0 ? `/v1/me/activities?${suffix}` : "/v1/me/activities";
   }
+  if (procedure === "me.patch") return "/v1/me";
+  if (procedure === "me.deleteAvatar") return "/v1/me/avatar";
+  if (procedure === "me.saveGeneratedAvatar") return "/v1/me/avatar/generated";
+  if (procedure === "me.sendVerificationEmail") return "/v1/me/verification-email";
+  if (procedure === "me.unread") return "/v1/me/unread";
+  if (procedure === "me.listBlocks" || procedure === "me.blockUser") return "/v1/me/blocks";
+  if (procedure === "me.unblockUser")
+    return `/v1/me/blocks/${encodeURIComponent(String(input.userId))}`;
+  if (procedure === "conversations.get")
+    return `/v1/conversations/${encodeURIComponent(String(input.id))}`;
+  if (procedure === "conversations.updateAnnouncement")
+    return `/v1/conversations/${encodeURIComponent(String(input.id))}/announcement`;
+  if (procedure === "conversations.markRead")
+    return `/v1/conversations/${encodeURIComponent(String(input.id))}/read`;
+  if (procedure === "conversations.sendMessage" || procedure === "conversations.listMessages") {
+    const query = new URLSearchParams();
+    if (procedure === "conversations.listMessages") {
+      if (typeof input.limit === "number") query.set("limit", String(input.limit));
+      if (typeof input.before === "string" && input.before.length > 0)
+        query.set("before", input.before);
+      if (typeof input.after === "string" && input.after.length > 0)
+        query.set("after", input.after);
+    }
+    const suffix = query.toString();
+    return `/v1/conversations/${encodeURIComponent(String(input.conversationId))}/messages${suffix ? `?${suffix}` : ""}`;
+  }
+  if (procedure === "conversations.askHost")
+    return `/v1/activities/${encodeURIComponent(String(input.activityId))}/ask-host`;
+  if (procedure === "messages.report")
+    return `/v1/messages/${encodeURIComponent(String(input.messageId))}/report`;
+  if (procedure === "notices.get") return `/v1/notices/${encodeURIComponent(String(input.id))}`;
+  if (procedure === "notices.markRead")
+    return `/v1/notices/${encodeURIComponent(String(input.id))}/read`;
+  if (procedure === "notices.markAllRead") return "/v1/notices/read-all";
+  if (procedure === "conversations.list") {
+    const query = new URLSearchParams();
+    if (typeof input.cursor === "string" && input.cursor.length > 0)
+      query.set("cursor", input.cursor);
+    if (typeof input.limit === "number") query.set("limit", String(input.limit));
+    if (typeof input.updatedSince === "string" && input.updatedSince.length > 0)
+      query.set("updated_since", input.updatedSince);
+    return `/v1/conversations${query.toString() ? `?${query}` : ""}`;
+  }
+  if (procedure === "notices.list") {
+    const query = new URLSearchParams();
+    if (typeof input.limit === "number") query.set("limit", String(input.limit));
+    if (typeof input.cursor === "string" && input.cursor.length > 0)
+      query.set("cursor", input.cursor);
+    return `/v1/notices${query.toString() ? `?${query}` : ""}`;
+  }
   const query = new URLSearchParams();
   for (const [key, value] of [
     ["city_id", input.cityId],
@@ -230,6 +283,9 @@ export function trpcCalls(
 }
 
 function trpcMethod(procedure: string): string {
+  if (procedure === "conversations.updateAnnouncement") return "PUT";
+  if (procedure === "me.patch") return "PATCH";
+  if (procedure === "me.deleteAvatar" || procedure === "me.unblockUser") return "DELETE";
   return procedure === "activities.patch"
     ? "PATCH"
     : procedure === "activities.publish" ||
@@ -237,7 +293,16 @@ function trpcMethod(procedure: string): string {
         procedure === "activities.leave" ||
         procedure === "activities.confirm" ||
         procedure === "activities.cancel" ||
-        procedure === "activities.removeMember"
+        procedure === "activities.removeMember" ||
+        procedure === "me.saveGeneratedAvatar" ||
+        procedure === "me.sendVerificationEmail" ||
+        procedure === "me.blockUser" ||
+        procedure === "conversations.markRead" ||
+        procedure === "conversations.sendMessage" ||
+        procedure === "conversations.askHost" ||
+        procedure === "messages.report" ||
+        procedure === "notices.markRead" ||
+        procedure === "notices.markAllRead"
       ? "POST"
       : "GET";
 }
@@ -276,7 +341,17 @@ function trpcRestBody(procedure: string, input: Record<string, unknown>): unknow
   if (procedure === "activities.join" || procedure === "activities.confirm") {
     return { plan_revision: input.planRevision };
   }
-  return {};
+  if (procedure.startsWith("activities.")) return {};
+  if (procedure === "conversations.updateAnnouncement") return { body: input.body };
+  if (procedure === "me.blockUser") return { user_id: input.userId };
+  if (procedure === "conversations.markRead")
+    return { last_read_message_id: input.lastReadMessageId, join_no: input.joinNo };
+  if (procedure === "conversations.sendMessage")
+    return { op_key: input.opKey, body: input.body, context_activity_id: input.contextActivityId };
+  if (procedure === "conversations.askHost") return { op_key: input.opKey, body: input.body };
+  if (procedure === "messages.report")
+    return { message_reason: input.messageReason, note: input.note };
+  return input;
 }
 
 function trpcNetwork(network: Net): Net {
@@ -302,7 +377,9 @@ function trpcNetwork(network: Net): Net {
       ) as Record<string, unknown>;
       const restUrl = new URL(trpcPath(procedure, input), request.url);
       const restMethod = trpcMethod(procedure);
-      const fixture = networkMatch(network, restMethod, restUrl.toString());
+      const fixture =
+        networkMatch(network, restMethod, restUrl.toString()) ??
+        networkMatch(network, "GET", restUrl.toString());
       if (fixture === undefined) {
         if (procedure === "me.get") {
           const sessionUrl = new URL("/v1/auth/get-session", request.url).toString();
@@ -338,6 +415,12 @@ function trpcNetwork(network: Net): Net {
         }
         if (procedure === "activities.list" || procedure === "locations.list") {
           results.push({ result: { data: { items: [], next_cursor: null } } });
+          continue;
+        }
+        if (procedure === "conversations.markRead") {
+          results.push({
+            result: { data: { last_read_message_id: input.lastReadMessageId, unread_count: 0 } },
+          });
           continue;
         }
         results.push({
@@ -384,7 +467,11 @@ function trpcNetwork(network: Net): Net {
         });
         continue;
       }
-      results.push({ result: { data: response.body } });
+      const responseData =
+        procedure === "conversations.sendMessage"
+          ? { message: response.body, replayed: (response.status ?? 200) === 200 }
+          : response.body;
+      results.push({ result: { data: responseData } });
     }
     return {
       status: 200,

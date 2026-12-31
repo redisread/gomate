@@ -174,3 +174,175 @@ export const MyActivitiesOutputSchema = z.object({
   items: z.array(ActivityDetailSchema),
   next_cursor: z.string().nullable(),
 });
+
+export const UnreadTotalsSchema = z.object({
+  total: z.number().int(),
+  direct: z.number().int(),
+  activity_group: z.number().int(),
+  notices: z.number().int(),
+});
+
+export const BlockedUserSchema = z.object({
+  user_id: z.string(),
+  nickname: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  created_at: z.string(),
+});
+
+export const MessageKindSchema = z.enum([
+  "text",
+  "dm_request",
+  "announcement_changed",
+  "announcement_withdrawn",
+  "activity_confirmed",
+]);
+
+export const MessageSenderSchema = z.object({
+  user_id: z.string(),
+  nickname: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+});
+
+export const MessageSchema = z.object({
+  id: z.string(),
+  conversation_id: z.string(),
+  kind: MessageKindSchema,
+  sender: MessageSenderSchema.nullable(),
+  body: z.string().nullable(),
+  context_activity_id: z.string().nullable(),
+  hidden: z.boolean(),
+  created_at: z.string(),
+});
+
+export const ConversationSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["activity_group", "direct"]),
+  activity_id: z.string().nullable(),
+  activity: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      lifecycle: ActivityLifecycleSchema,
+      starts_at: z.string(),
+      timezone: z.string(),
+    })
+    .nullable(),
+  peer: z
+    .object({
+      user_id: z.string(),
+      nickname: z.string().nullable(),
+      avatar_url: z.string().nullable(),
+    })
+    .nullable(),
+  announcement: z
+    .object({
+      body: z.string(),
+      revision: z.number().int(),
+      updated_at: z.string(),
+    })
+    .nullable(),
+  membership: z
+    .object({
+      join_no: z.number().int(),
+      after_message_id: z.string(),
+      role: z.enum(["host", "member"]),
+    })
+    .nullable(),
+  last_read_message_id: z.string(),
+  first_unread_message_id: z.string().nullable(),
+  unread_count: z.number().int(),
+  last_message: z
+    .object({
+      id: z.string(),
+      kind: MessageKindSchema,
+      preview: z.string(),
+      sender_nickname: z.string().nullable(),
+      created_at: z.string(),
+    })
+    .nullable(),
+  can_send: z.boolean(),
+  can_change_announcement: z.boolean(),
+  read_only: z.boolean(),
+  blocked_by_me: z.boolean(),
+  blocked_me: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const ConversationListSchema = z.object({
+  items: z.array(ConversationSchema),
+  next_cursor: z.string().nullable(),
+  synced_at: z.string(),
+});
+
+export const MessageListSchema = z.object({
+  items: z.array(MessageSchema),
+  next_cursor: z.string().nullable(),
+});
+
+export const ReadStateSchema = z.object({
+  last_read_message_id: z.string(),
+  unread_count: z.number().int(),
+});
+
+export const SendMessageResultSchema = z.object({
+  message: MessageSchema,
+  replayed: z.boolean(),
+});
+
+export const AskHostResultSchema = z.object({
+  conversation_id: z.string(),
+  message: MessageSchema,
+});
+
+export const MessageReportResultSchema = z.object({
+  id: z.string(),
+  status: z.enum(["open", "resolved", "dismissed"]),
+});
+
+export const NoticeKindSchema = z.enum([
+  "confirmed",
+  "cancelled",
+  "unformed",
+  "host_confirm_reminder",
+  "member_removed",
+]);
+
+export const NoticeActivitySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  timezone: z.string(),
+  primary_location_name: z.string(),
+});
+
+export const NoticeFactsSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.null()]),
+);
+
+export const NoticeSchema = z.object({
+  id: z.string(),
+  kind: NoticeKindSchema,
+  activity: NoticeActivitySchema,
+  occurred_at: z.string(),
+  created_at: z.string(),
+  read_at: z.string().nullable(),
+  facts: NoticeFactsSchema,
+});
+
+export const NoticeListSchema = z.object({
+  items: z.array(NoticeSchema),
+  next_cursor: z.string().nullable(),
+  unread_count: z.number().int(),
+});
+
+export const NoticeReadResultSchema = z.object({
+  id: z.string(),
+  read_at: z.string(),
+});
+
+export const NoticeReadAllResultSchema = z.object({
+  updated: z.number().int(),
+});
