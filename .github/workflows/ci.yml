@@ -18,9 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Docs-only changes skip the mobile native job below;
-  # everything else runs it. An empty file list, an unknown push range or a
-  # GitHub API failure also runs it (conservative default).
+  # Markdown-only changes skip the mobile native job below. Native Rust checks
+  # are further split so pure TypeScript bridge changes keep the host coverage
+  # without repeating cargo fmt/test. Unknown or unavailable file lists run both
+  # conservatively.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -30,6 +31,7 @@ jobs:
       pull-requests: read
     outputs:
       native: ${{ steps.filter.outputs.native }}
+      native_rust: ${{ steps.filter.outputs.native_rust }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -114,16 +116,22 @@ jobs:
           if [ "$EVENT_NAME" != pull_request ]; then
             if [ "${NATIVE_INPUT:-true}" = false ]; then
               echo 'native=false' >> "$GITHUB_OUTPUT"
+              echo 'native_rust=false' >> "$GITHUB_OUTPUT"
             else
               echo 'native=true' >> "$GITHUB_OUTPUT"
+              echo 'native_rust=true' >> "$GITHUB_OUTPUT"
             fi
             exit 0
           fi
-          native="$(bash .github/scripts/native-needed.sh || true)"
+          read -r native native_rust < <(bash .github/scripts/native-needed.sh || printf 'true true\n') || true
           if [ "$native" != "false" ]; then
             native=true
           fi
+          if [ "$native_rust" != "false" ]; then
+            native_rust=true
+          fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "native_rust=$native_rust" >> "$GITHUB_OUTPUT"
 
   workspace:
     name: workspace
@@ -225,10 +233,11 @@ jobs:
           cache-key: nsh-rust-mobile
           target-cache-key: nsh-target-mobile-debug-v3
       - name: Check Rust formatting
+        if: needs.changes.outputs.native_rust == 'true'
         run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
       - uses: ./.github/actions/setup-workspace
-
       - name: Keychain nshm tests (macOS keychain)
+        if: needs.changes.outputs.native_rust == 'true'
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
 
       - name: Check mobile native host

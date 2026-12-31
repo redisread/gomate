@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Decide whether the macOS `native` CI job is needed for this event.
+# Decide whether the macOS native job and its Rust checks are needed.
 #
-# Prints "true" or "false" on stdout and explains the decision on stderr.
-# Only mobile/shared-native inputs need the mobile native job. API, Web,
-# release/deploy workflow and documentation changes skip it.
-# An empty file list, an unknown event, a push range that cannot be compared, or
-# a GitHub API failure conservatively prints "true" so native checks still run.
+# Prints two space-separated booleans: `native native_rust`.
+# Markdown changes never trigger either output. Native is limited to the mobile
+# host and shared native bridge paths; native_rust is limited to Rust/NSH input
+# paths. Unknown events, empty lists, and API failures conservatively print
+# `true true`.
 #
 # Environment (set from the workflow event):
 #   GITHUB_REPOSITORY  owner/repo
@@ -25,7 +25,7 @@ after="${AFTER:-}"
 log() { printf '%s\n' "$*" >&2; }
 
 # Print one changed path per line (renames include the old path too, so a
-# rename out of `docs/` cannot hide a code change). Returns non-zero when the
+# rename out of docs/ cannot hide a code change). Returns non-zero when the
 # list cannot be obtained.
 list_files() {
   case "$event" in
@@ -49,33 +49,57 @@ list_files() {
   esac
 }
 
+conservative() {
+  printf 'true true\n'
+  exit 0
+}
+
 files=""
 if ! files="$(list_files)"; then
-  log "Changed-file list unavailable (event=${event:-unknown}); running the native job."
-  echo true
-  exit 0
+  log "Changed-file list unavailable (event=${event:-unknown}); running native and Rust checks."
+  conservative
 fi
 
 if [ -z "$files" ]; then
-  log "Changed-file list is empty; running the native job."
-  echo true
-  exit 0
+  log "Changed-file list is empty; running native and Rust checks."
+  conservative
 fi
 
 native=false
+native_rust=false
 while IFS= read -r file; do
   [ -n "$file" ] || continue
   log "changed: $file"
+
+  # Documentation never affects native scheduling, even under a native-owned
+  # directory such as apps/mobile/README.md.
   case "$file" in
-    apps/mobile/* | ext/gomate-native/* | packages/app/* | packages/api-client/* \
-    | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | tsconfig.base.json \
-    | .nsh_version | .github/actions/* | .github/workflows/ci.yml \
-    | .github/scripts/native-needed.sh)
+    *.md) continue ;;
+  esac
+
+  case "$file" in
+    apps/mobile/*|ext/gomate-native/*|\
+    packages/app/src/app/native*|packages/app/src/local-store/*|\
+    packages/app/src/poster/*|packages/app/src/navigation/*|\
+    packages/app/src/screens/ShellScreen.tsx|packages/app/src/places/*|\
+    packages/app/src/profile/avatar*|packages/app/src/profile/index.ts|\
+    packages/app/src/platform/*|packages/app/package.json|package.json|\
+    pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|\
+    .nsh_version|.github/actions/setup-native-rust/*|\
+    .github/actions/setup-workspace/*|.github/workflows/ci.yml|\
+    .github/scripts/native-needed.sh)
       native=true
       ;;
-    *) ;;
+  esac
+
+  case "$file" in
+    ext/gomate-native/*|apps/mobile/nsh.json|apps/mobile/nsh.lock|\
+    .nsh_version|.github/actions/setup-native-rust/*|\
+    .github/workflows/ci.yml|.github/scripts/native-needed.sh)
+      native_rust=true
+      ;;
   esac
 done <<< "$files"
 
-log "native job needed: $native"
-echo "$native"
+log "native job needed: $native; native Rust checks needed: $native_rust"
+printf '%s %s\n' "$native" "$native_rust"
