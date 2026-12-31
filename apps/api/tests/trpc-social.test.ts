@@ -1,10 +1,10 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
 import {
-  api,
+  trpcGet as directTrpcGet,
+  trpcPost as directTrpcPost,
   bearer,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   testEnv,
   uniqueIp,
@@ -17,54 +17,46 @@ interface TrpcItem {
   error?: { data?: { code?: string; httpStatus?: number; requestId?: string; stack?: string } };
 }
 
-function trpcInput(input: unknown): string {
-  return encodeURIComponent(JSON.stringify({ 0: input }));
-}
-
 function trpcGet(procedure: string, input: unknown, headers: Record<string, string> = {}) {
-  return api(`/v1/trpc/${procedure}?batch=1&input=${trpcInput(input)}`, { headers });
+  return directTrpcGet(procedure, input, { headers });
 }
 
 function trpcPost(procedure: string, input: unknown, headers: Record<string, string> = {}) {
-  return api(`/v1/trpc/${procedure}?batch=1`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ 0: input }),
-  });
+  return directTrpcPost(procedure, input, { headers });
 }
 
 async function readBatch(response: Response): Promise<TrpcItem> {
-  const body = (await response.json()) as TrpcItem[];
-  return body[0] ?? {};
+  const body = (await response.json()) as TrpcItem[] | Record<string, unknown>;
+  if (Array.isArray(body)) return body[0] ?? {};
+  return response.status >= 400 ? { error: { data: body } } : { result: { data: body } };
 }
 
 async function publishActivity(host: BearerUser, locationId: string): Promise<{ id: string }> {
-  const response = await api(
-    "/v1/trpc/activities.list",
-    jsonRequest(
-      {
-        request_key: crypto.randomUUID(),
-        title: "tRPC 社交域测试活动",
-        description: "",
-        primary_location_id: locationId,
-        type: "citywalk",
-        tag_ids: [],
-        starts_at: new Date(Date.now() + 48 * 3600_000).toISOString(),
-        ends_at: new Date(Date.now() + 51 * 3600_000).toISOString(),
-        capacity: 4,
-        is_multi_stop: false,
-      },
-      bearer(host.token),
-    ),
+  const response = await trpcPost(
+    "activities.publish",
+    {
+      requestKey: crypto.randomUUID(),
+      title: "tRPC 社交域测试活动",
+      description: "",
+      primaryLocationId: locationId,
+      type: "citywalk",
+      tagIds: [],
+      startsAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+      endsAt: new Date(Date.now() + 51 * 3600_000).toISOString(),
+      capacity: 4,
+      isMultiStop: false,
+    },
+    bearer(host.token),
   );
   expect(response.status).toBe(200);
   return (await response.json()) as { id: string };
 }
 
 async function joinActivity(user: BearerUser, activityId: string): Promise<void> {
-  const response = await api(
-    `/v1/trpc/activities.list/${activityId}/join`,
-    jsonRequest({ plan_revision: 1 }, bearer(user.token)),
+  const response = await trpcPost(
+    "activities.join",
+    { id: activityId, planRevision: 1 },
+    bearer(user.token),
   );
   expect(response.status).toBe(200);
 }
@@ -319,9 +311,10 @@ describe("Phase 3B social tRPC procedures", () => {
     const readOnlyConversation = data<{ viewer: { conversation_id: string } }>(
       await readBatch(readOnlyDetail),
     ).viewer.conversation_id;
-    const cancelled = await api(
-      `/v1/trpc/activities.list/${readOnlyActivity.id}/cancel`,
-      jsonRequest({}, bearer(host.token)),
+    const cancelled = await trpcPost(
+      "activities.cancel",
+      { id: readOnlyActivity.id },
+      bearer(host.token),
     );
     expect(cancelled.status).toBe(200);
     const readOnlySend = await trpcPost(

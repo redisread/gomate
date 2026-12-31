@@ -5,7 +5,6 @@ import {
   bearer,
   cookieHeader,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   signUpWeb,
   testEnv,
@@ -154,26 +153,24 @@ describe("tRPC transport boundary", () => {
   it("serves the public catalog, location, and activity read procedures", async () => {
     const { cityId, locationId } = await seedCatalog();
     const host = await createBearerUser("trpc-public-reads@example.com", "Public Read Host");
-    const published = await api(
-      "/v1/trpc/activities.list",
-      jsonRequest(
-        {
-          request_key: "trpc-public-read-activity",
-          title: "公开读活动",
-          description: "公开读测试",
-          primary_location_id: locationId,
-          type: "citywalk",
-          tag_ids: [],
-          starts_at: futureIso(48),
-          ends_at: futureIso(50),
-          capacity: 3,
-          is_multi_stop: false,
-        },
-        bearer(host.token),
-      ),
+    const published = await trpcMutation(
+      "activities.publish",
+      {
+        requestKey: "trpc-public-read-activity",
+        title: "公开读活动",
+        description: "公开读测试",
+        primaryLocationId: locationId,
+        type: "citywalk",
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(50),
+        capacity: 3,
+        isMultiStop: false,
+      },
+      host.token,
     );
     expect(published.status).toBe(200);
-    const activityId = ((await published.json()) as { id: string }).id;
+    const activityId = ((await readBatch(published)).result?.data as { id: string }).id;
 
     const cities = await api(trpcUrl("catalog.cities", null));
     expect(cities.status).toBe(200);
@@ -399,23 +396,21 @@ describe("tRPC transport boundary", () => {
     const { cityId, locationId } = await seedCatalog();
     const host = await createBearerUser("trpc-activities@example.com", "Activity Host");
     for (const [index, offset] of [48, 72].entries()) {
-      const response = await api(
-        "/v1/trpc/activities.list",
-        jsonRequest(
-          {
-            request_key: `trpc-activity-${index}`,
-            title: `活动 ${index}`,
-            description: "测试活动",
-            primary_location_id: locationId,
-            type: "citywalk",
-            tag_ids: [],
-            starts_at: futureIso(offset),
-            ends_at: futureIso(offset + 2),
-            capacity: 3,
-            is_multi_stop: false,
-          },
-          bearer(host.token),
-        ),
+      const response = await trpcMutation(
+        "activities.publish",
+        {
+          requestKey: `trpc-activity-${index}`,
+          title: `活动 ${index}`,
+          description: "测试活动",
+          primaryLocationId: locationId,
+          type: "citywalk",
+          tagIds: [],
+          startsAt: futureIso(offset),
+          endsAt: futureIso(offset + 2),
+          capacity: 3,
+          isMultiStop: false,
+        },
+        host.token,
       );
       expect(response.status).toBe(200);
     }

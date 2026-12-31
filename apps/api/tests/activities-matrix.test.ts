@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { removeActivityMember } from "../src/modules/activities";
 import {
-  api,
+  trpcGet,
+  trpcPost,
+  trpcResponse,
   bearer,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   testEnv,
   type BearerUser,
@@ -78,25 +79,54 @@ async function publish(
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Response> {
-  return api(
-    "/v1/trpc/activities.list",
-    jsonRequest(
-      {
-        request_key: crypto.randomUUID(),
-        title: "周末老城漫步",
-        description: "从南头古城走到海边。",
-        primary_location_id: locationId,
-        type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
-        capacity: 3,
-        is_multi_stop: false,
-        ...overrides,
-      },
-      bearer(host.token),
-    ),
-  );
+  const body = {
+    request_key: crypto.randomUUID(),
+    title: "周末老城漫步",
+    description: "从南头古城走到海边。",
+    primary_location_id: locationId,
+    type: "citywalk",
+    tag_ids: [],
+    starts_at: futureIso(48),
+    ends_at: futureIso(51),
+    capacity: 3,
+    is_multi_stop: false,
+    ...overrides,
+  };
+  return trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description,
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids,
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity,
+      isMultiStop: body.is_multi_stop,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
+}
+
+function publishBody(host: BearerUser, body: Record<string, unknown>): Promise<Response> {
+  return trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description ?? "",
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids ?? [],
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity ?? 3,
+      isMultiStop: body.is_multi_stop ?? false,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
 }
 
 async function publishOk(
@@ -113,12 +143,16 @@ function action(
   user: BearerUser,
   activityId: string,
   name: string,
-  body?: unknown,
+  body: { plan_revision?: number } = {},
 ): Promise<Response> {
-  return api(
-    `/v1/trpc/activities.list/${activityId}/${name}`,
-    jsonRequest(body ?? {}, bearer(user.token)),
-  );
+  return trpcPost(
+    `activities.${name}`,
+    {
+      id: activityId,
+      ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+    },
+    { headers: bearer(user.token) },
+  ).then(trpcResponse);
 }
 
 function patch(
@@ -126,23 +160,38 @@ function patch(
   activityId: string,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  return api(`/v1/trpc/activities.list/${activityId}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify(body),
-  });
+  return trpcPost(
+    "activities.patch",
+    {
+      id: activityId,
+      planRevision: body.plan_revision,
+      ...(body.title !== undefined ? { title: body.title } : {}),
+      ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.tag_ids !== undefined ? { tagIds: body.tag_ids } : {}),
+      ...(body.capacity !== undefined ? { capacity: body.capacity } : {}),
+      ...(body.type !== undefined ? { type: body.type } : {}),
+      ...(body.starts_at !== undefined ? { startsAt: body.starts_at } : {}),
+      ...(body.ends_at !== undefined ? { endsAt: body.ends_at } : {}),
+      ...(body.primary_location_id !== undefined
+        ? { primaryLocationId: body.primary_location_id }
+        : {}),
+    },
+    { headers: bearer(user.token) },
+  ).then(trpcResponse);
 }
 
 function removeMember(host: BearerUser, activityId: string, userId: string): Promise<Response> {
-  return api(
-    `/v1/trpc/activities.list/${activityId}/members/${userId}/remove`,
-    jsonRequest({}, bearer(host.token)),
-  );
+  return trpcPost(
+    "activities.removeMember",
+    { id: activityId, userId },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
 }
 
 async function getDetail(activityId: string, user?: BearerUser): Promise<Detail> {
-  const res = await api(
-    `/v1/trpc/activities.list/${activityId}`,
+  const res = await trpcGet(
+    "activities.get",
+    { id: activityId },
     user ? { headers: bearer(user.token) } : {},
   );
   if (res.status !== 200) throw new Error(`detail failed ${res.status} ${await res.text()}`);
@@ -728,9 +777,13 @@ describe("POST /v1/trpc/activities.list/{id}/members/{user_id}/remove", () => {
       // Removed member sees 404 on members and cannot re-enter via join.
       expect(
         (
-          await api(`/v1/trpc/activities.list/${activity.id}/members`, {
-            headers: bearer(member.token),
-          })
+          await trpcGet(
+            "activities.members",
+            { id: activity.id },
+            {
+              headers: bearer(member.token),
+            },
+          )
         ).status,
       ).toBe(404);
       if (state === "pending_confirmation") {
@@ -972,16 +1025,13 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
       capacity: 4,
       is_multi_stop: false,
     };
-    const created = await api(
-      "/v1/trpc/activities.list",
-      jsonRequest(original, bearer(host.token)),
-    );
+    const created = await publishBody(host, original);
     expect(created.status).toBe(200);
     const activity = (await created.json()) as Detail;
     expect((await patch(host, activity.id, { plan_revision: 1, title: "改过的标题" })).status).toBe(
       200,
     );
-    const replay = await api("/v1/trpc/activities.list", jsonRequest(original, bearer(host.token)));
+    const replay = await publishBody(host, original);
     expect(replay.status).toBe(200);
     const replayed = (await replay.json()) as Detail;
     expect(replayed.id).toBe(activity.id);
@@ -1028,10 +1078,7 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
       capacity: 3,
       is_multi_stop: false,
     };
-    const [a, b] = await Promise.all([
-      api("/v1/trpc/activities.list", jsonRequest(payload, bearer(hostA.token))),
-      api("/v1/trpc/activities.list", jsonRequest(payload, bearer(hostB.token))),
-    ]);
+    const [a, b] = await Promise.all([publishBody(hostA, payload), publishBody(hostB, payload)]);
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
     expect(((await a.json()) as Detail).id).not.toBe(((await b.json()) as Detail).id);
@@ -1040,9 +1087,9 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
     const sameKey = crypto.randomUUID();
     const sameBody = { ...payload, request_key: sameKey };
     const sameResults = await Promise.all([
-      api("/v1/trpc/activities.list", jsonRequest(sameBody, bearer(hostA.token))),
-      api("/v1/trpc/activities.list", jsonRequest(sameBody, bearer(hostA.token))),
-      api("/v1/trpc/activities.list", jsonRequest(sameBody, bearer(hostA.token))),
+      publishBody(hostA, sameBody),
+      publishBody(hostA, sameBody),
+      publishBody(hostA, sameBody),
     ]);
     expect(sameResults.map((r) => r.status).sort()).toEqual([200, 200, 200]);
     const ids = new Set(
@@ -1059,14 +1106,8 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
     // Concurrent same host+key, different payload → one 201, the rest request_key_conflict.
     const conflictKey = crypto.randomUUID();
     const conflictResults = await Promise.all([
-      api(
-        "/v1/trpc/activities.list",
-        jsonRequest({ ...payload, request_key: conflictKey, title: "版本一" }, bearer(hostA.token)),
-      ),
-      api(
-        "/v1/trpc/activities.list",
-        jsonRequest({ ...payload, request_key: conflictKey, title: "版本二" }, bearer(hostA.token)),
-      ),
+      publishBody(hostA, { ...payload, request_key: conflictKey, title: "版本一" }),
+      publishBody(hostA, { ...payload, request_key: conflictKey, title: "版本二" }),
     ]);
     const statuses = conflictResults.map((r) => r.status).sort();
     expect(statuses).toEqual([200, 409]);

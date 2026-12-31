@@ -1,10 +1,11 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
 import {
-  api,
+  trpcGet,
+  trpcPost,
+  trpcResponse,
   bearer,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   testEnv,
   type BearerUser,
@@ -78,31 +79,60 @@ async function publish(
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<{ id: string }> {
-  const res = await api(
-    "/v1/trpc/activities.list",
-    jsonRequest(
-      {
-        request_key: crypto.randomUUID(),
-        title: "周末老城漫步",
-        description: "从南头古城走到海边。",
-        primary_location_id: locationId,
-        type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
-        capacity: 3,
-        is_multi_stop: false,
-        ...overrides,
-      },
-      bearer(host.token),
-    ),
-  );
+  const body = {
+    request_key: crypto.randomUUID(),
+    title: "周末老城漫步",
+    description: "从南头古城走到海边。",
+    primary_location_id: locationId,
+    type: "citywalk",
+    tag_ids: [],
+    starts_at: futureIso(48),
+    ends_at: futureIso(51),
+    capacity: 3,
+    is_multi_stop: false,
+    ...overrides,
+  };
+  const res = await trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description,
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids,
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity,
+      isMultiStop: body.is_multi_stop,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
   if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as { id: string };
 }
 
 async function list(path: string): Promise<ListResponse> {
-  const res = await api(path);
+  const url = new URL(path, "https://api.gomate.test");
+  const input = {
+    ...(url.searchParams.get("city_id") ? { cityId: url.searchParams.get("city_id") } : {}),
+    ...(url.searchParams.get("q") !== null ? { q: url.searchParams.get("q") } : {}),
+    ...(url.searchParams.get("type") ? { type: url.searchParams.get("type") } : {}),
+    ...(url.searchParams.has("tag_ids")
+      ? { tagIds: url.searchParams.get("tag_ids")!.split(",").filter(Boolean) }
+      : {}),
+    ...(url.searchParams.has("has_open")
+      ? {
+          hasOpen:
+            url.searchParams.get("has_open") === "1" ? true : url.searchParams.get("has_open"),
+        }
+      : {}),
+    ...(url.searchParams.get("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
+    ...(url.searchParams.get("cursor")
+      ? { cursor: url.searchParams.get("cursor") }
+      : { cursor: null }),
+  };
+  const res = await trpcGet("locations.list", input);
   if (res.status !== 200) throw new Error(`list failed ${res.status} ${await res.text()}`);
   return (await res.json()) as ListResponse;
 }
@@ -199,9 +229,7 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
       expect(res.items.map((item) => item.id)).toEqual(all.items.map((item) => item.id));
     }
 
-    const long = await api(
-      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("a".repeat(51))}`,
-    );
+    const long = await trpcGet("locations.list", { cityId: catalog.cityId, q: "a".repeat(51) });
     expect(long.status).toBe(400);
     const longBody = (await long.json()) as Problem;
     expect(longBody.code).toBe("validation_failed");
@@ -212,9 +240,10 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
     );
     expect(maxLen.items).toEqual([]);
 
-    const sixTerms = await api(
-      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("一 二 三 四 五 六")}`,
-    );
+    const sixTerms = await trpcGet("locations.list", {
+      cityId: catalog.cityId,
+      q: "一 二 三 四 五 六",
+    });
     expect(sixTerms.status).toBe(400);
     const sixBody = (await sixTerms.json()) as Problem;
     expect(sixBody.code).toBe("validation_failed");
@@ -262,15 +291,15 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
     const other = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=other`);
     expect(other).toEqual({ items: [], next_cursor: null });
 
-    const badType = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=bogus`);
+    const badType = await trpcGet("locations.list", { cityId: catalog.cityId, type: "bogus" });
     expect(badType.status).toBe(400);
     expect(((await badType.json()) as Problem).code).toBe("validation_failed");
 
-    const badOpen = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=yes`);
+    const badOpen = await trpcGet("locations.list", { cityId: catalog.cityId, hasOpen: "yes" });
     expect(badOpen.status).toBe(400);
     expect(((await badOpen.json()) as Problem).code).toBe("validation_failed");
 
-    const emptyOpen = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=`);
+    const emptyOpen = await trpcGet("locations.list", { cityId: catalog.cityId, hasOpen: "" });
     expect(emptyOpen.status).toBe(400);
     expect(((await emptyOpen.json()) as Problem).code).toBe("validation_failed");
   });
@@ -287,18 +316,20 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
     const open = await publish(host, catalog.locationId);
     await publish(host, catalog.secondLocationId, { capacity: 2 });
     const full = await publish(host, catalog.locationId, { capacity: 2 });
-    const join = await api(
-      `/v1/trpc/activities.list/${full.id}/join`,
-      jsonRequest({ plan_revision: 1 }, bearer(member.token)),
-    );
+    const join = await trpcPost(
+      "activities.join",
+      { id: full.id, planRevision: 1 },
+      { headers: bearer(member.token) },
+    ).then(trpcResponse);
     expect(join.status).toBe(200);
     const cancelled = await publish(host, catalog.locationId);
     expect(
       (
-        await api(
-          `/v1/trpc/activities.list/${cancelled.id}/cancel`,
-          jsonRequest({}, bearer(host.token)),
-        )
+        await trpcPost(
+          "activities.cancel",
+          { id: cancelled.id },
+          { headers: bearer(host.token) },
+        ).then(trpcResponse)
       ).status,
     ).toBe(200);
     const past = await publish(host, catalog.locationId);
@@ -443,13 +474,13 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
       "老城漫步",
     ]);
 
-    const detailRes = await api(`/v1/trpc/locations.list/${catalog.locationId}`);
+    const detailRes = await trpcGet("locations.get", { id: catalog.locationId });
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as LocationItem;
     expect(detail.tags).toEqual(listed.items[0]?.tags);
 
     const secondDetail = (await (
-      await api(`/v1/trpc/locations.list/${catalog.secondLocationId}`)
+      await trpcGet("locations.get", { id: catalog.secondLocationId })
     ).json()) as LocationItem;
     expect(secondDetail.tags.map((tag) => tag.name)).toEqual(["看日落", "老城漫步"]);
 
@@ -459,9 +490,7 @@ describe("GET /v1/trpc/locations.list search and filters", () => {
     expect(empty).toEqual({ items: [], next_cursor: null });
 
     // An unknown city still fails before search filters apply.
-    const unknownCity = await api(
-      `/v1/trpc/locations.list?city_id=nope&q=${encodeURIComponent("南头")}`,
-    );
+    const unknownCity = await trpcGet("locations.list", { cityId: "nope", q: "南头" });
     expect(unknownCity.status).toBe(404);
     expect(((await unknownCity.json()) as Problem).code).toBe("city_not_open");
   });
