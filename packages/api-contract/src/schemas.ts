@@ -109,3 +109,68 @@ export const ActivityViewerSchema = z.object({
 export const ActivityDetailSchema = ActivityPublicSchema.extend({
   viewer: ActivityViewerSchema.nullable(),
 });
+
+export const ActivityMemberSchema = z.object({
+  user_id: z.string(),
+  nickname: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  role: z.enum(["host", "member"]),
+  joined_at: z.string(),
+  left_at: z.string().nullable(),
+  left_reason: z.enum(["withdrawn", "removed"]).nullable(),
+});
+
+export const RemoveMemberResultSchema = z.object({
+  removed: z.literal(true),
+  user_id: z.string(),
+});
+
+export const PublishActivityInputSchema = z.object({
+  requestKey: z.string().min(1).max(64),
+  title: z.string().min(1).max(60),
+  description: z.string().max(2000).default(""),
+  primaryLocationId: z.string().min(1),
+  type: ActivityTypeSchema,
+  tagIds: z.array(z.string()).default([]),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  capacity: z.number().int().min(2).max(100),
+  isMultiStop: z.boolean().default(false),
+});
+
+export const PatchActivityInputSchema = z.object({
+  id: z.string().min(1),
+  planRevision: z.number().int().min(1),
+  title: z.string().min(1).max(60).optional(),
+  description: z.string().max(2000).optional(),
+  type: ActivityTypeSchema.optional(),
+  tagIds: z.array(z.string()).optional(),
+  capacity: z.number().int().min(2).max(100).optional(),
+  isMultiStop: z.boolean().optional(),
+  startsAt: z.string().datetime().optional(),
+  endsAt: z.string().datetime().optional(),
+  primaryLocationId: z.string().min(1).optional(),
+});
+
+export const ActivityIdInputSchema = z.object({ id: z.string().min(1) });
+export const ActivityMemberInputSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+});
+export const ActivityPlanRevisionInputSchema = z.object({
+  id: z.string().min(1),
+  planRevision: z.number().int().min(1),
+});
+export const MyActivitiesInputSchema = z.object({
+  role: z.enum(["joined", "hosted"]).optional(),
+  when: z.enum(["upcoming", "past"]).optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+  cursor: z.string().nullable().default(null),
+});
+export const ActivityMembersOutputSchema = z.object({
+  items: z.array(ActivityMemberSchema),
+});
+export const MyActivitiesOutputSchema = z.object({
+  items: z.array(ActivityDetailSchema),
+  next_cursor: z.string().nullable(),
+});

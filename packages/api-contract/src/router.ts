@@ -2,11 +2,21 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   ActivityDetailSchema,
+  ActivityMemberSchema,
+  ActivityIdInputSchema,
+  ActivityMemberInputSchema,
+  ActivityMembersOutputSchema,
+  ActivityPlanRevisionInputSchema,
   ActivityPublicSchema,
   ActivityTypeSchema,
   CitySchema,
   LocationPublicSchema,
   MeSchema,
+  MyActivitiesInputSchema,
+  MyActivitiesOutputSchema,
+  PatchActivityInputSchema,
+  PublishActivityInputSchema,
+  RemoveMemberResultSchema,
   TagSchema,
 } from "./schemas";
 
@@ -56,6 +66,10 @@ export type ActivitiesList = {
   items: ActivityPublic[];
   next_cursor: string | null;
 };
+export type ActivityMember = z.infer<typeof ActivityMemberSchema>;
+export type MyActivitiesInput = z.infer<typeof MyActivitiesInputSchema>;
+export type PublishActivityInput = z.infer<typeof PublishActivityInputSchema>;
+export type PatchActivityInput = z.infer<typeof PatchActivityInputSchema>;
 export type LocationsListInput = z.infer<typeof LocationsListInputSchema>;
 export type LocationsList = {
   items: LocationPublic[];
@@ -70,6 +84,36 @@ export interface ApiContractContext {
   catalogTags: () => Promise<{ items: Tag[] }>;
   activitiesList: (input: ActivitiesListInput) => Promise<ActivitiesList>;
   activitiesGet: (id: string, viewerId: string | null) => Promise<ActivityDetail>;
+  activitiesMembers: (
+    id: string,
+    userId: string,
+  ) => Promise<z.infer<typeof ActivityMembersOutputSchema>>;
+  activitiesMyList: (
+    userId: string,
+    input: MyActivitiesInput,
+  ) => Promise<z.infer<typeof MyActivitiesOutputSchema>>;
+  activitiesPublish: (userId: string, input: PublishActivityInput) => Promise<ActivityDetail>;
+  activitiesPatch: (userId: string, input: PatchActivityInput) => Promise<ActivityDetail>;
+  activitiesJoin: (
+    userId: string,
+    input: z.infer<typeof ActivityPlanRevisionInputSchema>,
+  ) => Promise<ActivityDetail>;
+  activitiesLeave: (
+    userId: string,
+    input: z.infer<typeof ActivityIdInputSchema>,
+  ) => Promise<ActivityDetail>;
+  activitiesConfirm: (
+    userId: string,
+    input: z.infer<typeof ActivityPlanRevisionInputSchema>,
+  ) => Promise<ActivityDetail>;
+  activitiesCancel: (
+    userId: string,
+    input: z.infer<typeof ActivityIdInputSchema>,
+  ) => Promise<ActivityDetail>;
+  activitiesRemoveMember: (
+    userId: string,
+    input: z.infer<typeof ActivityMemberInputSchema>,
+  ) => Promise<z.infer<typeof RemoveMemberResultSchema>>;
   locationsList: (input: LocationsListInput) => Promise<LocationsList>;
   locationsGet: (id: string) => Promise<LocationPublic>;
 }
@@ -118,6 +162,42 @@ export const appRouter = t.router({
       .query(({ ctx, input }) => {
         return ctx.activitiesGet(input.id, ctx.userId);
       }),
+    members: protectedProcedure
+      .input(ActivityIdInputSchema)
+      .output(ActivityMembersOutputSchema)
+      .query(({ ctx, input }) => ctx.activitiesMembers(input.id, ctx.userId!)),
+    myList: protectedProcedure
+      .input(MyActivitiesInputSchema)
+      .output(MyActivitiesOutputSchema)
+      .query(({ ctx, input }) => ctx.activitiesMyList(ctx.userId!, input)),
+    publish: protectedProcedure
+      .input(PublishActivityInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesPublish(ctx.userId!, input)),
+    patch: protectedProcedure
+      .input(PatchActivityInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesPatch(ctx.userId!, input)),
+    join: protectedProcedure
+      .input(ActivityPlanRevisionInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesJoin(ctx.userId!, input)),
+    leave: protectedProcedure
+      .input(ActivityIdInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesLeave(ctx.userId!, input)),
+    confirm: protectedProcedure
+      .input(ActivityPlanRevisionInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesConfirm(ctx.userId!, input)),
+    cancel: protectedProcedure
+      .input(ActivityIdInputSchema)
+      .output(ActivityDetailSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesCancel(ctx.userId!, input)),
+    removeMember: protectedProcedure
+      .input(ActivityMemberInputSchema)
+      .output(RemoveMemberResultSchema)
+      .mutation(({ ctx, input }) => ctx.activitiesRemoveMember(ctx.userId!, input)),
   }),
   locations: t.router({
     list: t.procedure
