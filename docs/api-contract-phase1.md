@@ -55,7 +55,7 @@
 | 通用 | `origin_not_allowed` | 403 | 依赖 Cookie 的 Web 写请求 Origin 缺失或不符（OAuth token/revoke 豁免） |
 | 通用 | `not_found` | 404 | 资源不存在，或私有资源对当前用户不可见（不泄露存在性） |
 | 通用 | `payload_too_large` | 413 | 请求体超限：`POST /v1/me/avatar` 上传文件超过 2 MiB（含 multipart 包装超限的提前判定） |
-| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。登录/注册/发送验证邮件/请求重置密码由 D1 计数表 `request_throttle` 跨 isolate 计数：登录 5/分、注册 3/分（均为 IP + 邮箱双维度），发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱）；首问（`ask-host`）按发送者 5 条/10 分钟复用同一 helper（Phase 1 路由接入）；头像上传 `POST /v1/me/avatar` 按用户 10 次/小时（所有 POST 尝试均计数，含校验失败）；随机头像保存 `POST /v1/me/avatar/generated` 按用户 60 次/小时（请求体校验通过后的保存尝试计数，预览种子不调用接口）；`DELETE /v1/me/avatar` 不计数；其余路由保留 Better Auth 内存限流兜底 |
+| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。登录/注册/发送验证邮件/请求重置密码由 D1 计数表 `request_throttle` 跨 isolate 计数：登录 5/分、注册 3/分（均为 IP + 邮箱双维度），发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱）；首问（`ask-host`）按发送者 5 条/10 分钟复用同一 helper（Phase 1 路由接入）；头像上传 `POST /v1/me/avatar` 按用户 10 次/小时（所有 POST 尝试均计数，含校验失败）；随机头像保存 `me.saveGeneratedAvatar` 按用户 60 次/小时（请求体校验通过后的保存尝试计数，预览种子不调用接口）；`me.deleteAvatar` 不计数；其余路由保留 Better Auth 内存限流兜底 |
 | 通用 | `internal_error` | 500 | 未预期错误 |
 | 地点 | `city_not_open` | 404 | `city_id` 未知、非市级或未开放 |
 | 认证 | `invalid_credentials` | 400 | 邮箱或密码不正确（登录失败合并为一句，不区分邮箱错还是密码错） |
@@ -167,28 +167,28 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/me` | 需要 | 返回 `Me` |
-| `PATCH /v1/me` | 需要 | 可改 `nickname`（1–30 字，去首尾空白）、`bio`（≤200 字，可空）、`gender`（`male/female/other/null`）。返回 `Me`。头像走独立接口 `POST/DELETE /v1/me/avatar` 与 `POST /v1/me/avatar/generated`（见下）。 |
+| `me.get` | 需要 | 返回 `Me` |
+| `me.patch` | 需要 | 可改 `nickname`（1–30 字，去首尾空白）、`bio`（≤200 字，可空）、`gender`（`male/female/other/null`）。返回 `Me`。头像走独立接口 `POST/DELETE /v1/me/avatar` 与 `me.saveGeneratedAvatar`（见下）。 |
 | `POST /v1/me/avatar` | 需要 | 上传/更换头像：`multipart/form-data`，字段 `file`（JPEG/PNG/WebP，≤2 MiB，以文件头嗅探为准，声明类型须与内容一致）。服务端剥离元数据（JPEG 去掉 APP1/APP2/APP13/COM，PNG 去掉 `eXIf`/`tEXt`/`zTXt`/`iTXt`/`tIME`，WebP 去掉 `EXIF `/`XMP ` 块并清 VP8X 对应标志）后存入 R2 `avatars/{user_id}/{sha256前16位}.{jpg|png|webp}`，`users.image` 存相对路径 `/v1/media/avatars/...`（响应边界按请求 origin 展开为绝对 URL）。同内容同 URL 幂等；换图后尽力删除旧对象（仅当旧值为 `/v1/media/avatars/...` R2 对象时；旧值为随机头像路径时不触碰 R2）；成功返回 `200` `Me`（`avatar_url` 为绝对 URL）。错误：`validation_failed` 400（`errors: [{ path: "body.file", code: "required" | "unsupported_type" | "invalid_image" }]`）、`payload_too_large` 413、`rate_limited` 429（按用户 10 次/小时 + `Retry-After`）、`account_inactive` 403。 |
-| `POST /v1/me/avatar/generated` | 需要 | 随机生成头像（winkfold Doodles）：JSON `{ "seed" }`，`seed` 与 `GET /v1/avatars/{seed}.svg` 同一规则（32 位字母数字或 UUID；客户端生成 32 位小写字母数字，预览「换一个」只在本地换 seed 不调接口）。`users.image` 存相对路径 `/v1/avatars/{seed}.svg`（响应边界按请求 origin 展开为绝对 URL），不写 R2；旧值为上传对象时尽力删除旧 R2 对象，旧值为生成路径时不触碰 R2；同 seed 幂等；成功返回 `200` `Me`（`avatar_url` 为绝对 URL）。错误：`validation_failed` 400（`errors: [{ path: "seed", code }]`，未知字段同样拒绝）、`rate_limited` 429（按用户 60 次/小时 + `Retry-After`，仅请求体校验通过后的保存尝试计数）、`account_inactive` 403。 |
-| `DELETE /v1/me/avatar` | 需要 | 恢复默认头像：`users.image` 置空并尽力删除旧 R2 对象（仅当旧值为 `/v1/media/avatars/...`；随机头像路径直接清空）；幂等，成功返回 `200` `Me`（`avatar_url: null`，客户端回落到 `GET /v1/avatars/{seed}.svg`，`seed` = `user_id`）。不计入上传或随机生成节流。 |
-| `GET /v1/media/avatars/{user_id}/{file}` | 无 | 公开读取头像对象（`file` 形如 `<16位小写hex>.<jpg|png|webp>`）。响应 `Content-Type` 按扩展名、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；路径非法 → 400 `validation_failed` + `no-store`；对象不存在 → 404 `not_found` + `no-store`。 |
+| `me.saveGeneratedAvatar` | 需要 | 随机生成头像（winkfold Doodles）：JSON `{ "seed" }`，`seed` 与 `GET /v1/avatars/{seed}.svg` 同一规则（32 位字母数字或 UUID；客户端生成 32 位小写字母数字，预览「换一个」只在本地换 seed 不调接口）。`users.image` 存相对路径 `/v1/avatars/{seed}.svg`（响应边界按请求 origin 展开为绝对 URL），不写 R2；旧值为上传对象时尽力删除旧 R2 对象，旧值为生成路径时不触碰 R2；同 seed 幂等；成功返回 `200` `Me`（`avatar_url` 为绝对 URL）。错误：`validation_failed` 400（`errors: [{ path: "seed", code }]`，未知字段同样拒绝）、`rate_limited` 429（按用户 60 次/小时 + `Retry-After`，仅请求体校验通过后的保存尝试计数）、`account_inactive` 403。 |
+| `me.deleteAvatar` | 需要 | 恢复默认头像：`users.image` 置空并尽力删除旧 R2 对象（仅当旧值为 `/v1/media/avatars/...`；随机头像路径直接清空）；幂等，成功返回 `200` `Me`（`avatar_url: null`，客户端回落到 `GET /v1/avatars/{seed}.svg`，`seed` = `user_id`）。不计入上传或随机生成节流。 |
+| `me.getdia/avatars/{user_id}/{file}` | 无 | 公开读取头像对象（`file` 形如 `<16位小写hex>.<jpg|png|webp>`）。响应 `Content-Type` 按扩展名、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；路径非法 → 400 `validation_failed` + `no-store`；对象不存在 → 404 `not_found` + `no-store`。 |
 
 头像说明（#51 / #54）：
 
 - **元数据剥离端到端**：Web 端客户端选图后用 canvas 重编码为 PNG ≤512px（NSH 0.12.0 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），正常路径上传的是无元数据的新图；NSH 原生宿主（iOS/Android）的 canvas `drawImage` 异步加载图片，紧随其后的 `convertToBlob` 会产出全透明的空画布，因此原生端不走 canvas，直接上传 `Picker.pickImages` 的输出（原生 picker 已按 `maxDimension: 512, quality: 0.85, format: "compatible"` 缩放转码），无头测试环境的 canvas 不可用也同样回退原字节；这两条路径由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
 - **头像 URL 展开范围（#54）**：`expandMediaUrl` 展开两类本服务相对路径：合法的 `/v1/media/<key>`（拒绝 `..`、空段、查询/片段）与严格匹配 `/v1/avatars/<seed>.svg`（与 `GET /v1/avatars/{seed}.svg` 同一 seed 规则，拒绝 `..`、空段、查询/片段、非法 seed 与大小写外字符）。`expandMediaJson` 对 `avatar_url`/`image`/`picture` 字段递归展开，覆盖 `/v1/me`、`get-session`、OAuth userinfo `picture`、活动 host/members、消息 sender/peer、通知、屏蔽列表等全部 DTO；外链 `avatar_url`、`data:`、协议相对 URL、非法路径与 `null` 均原样返回。`GET /v1/avatars/...` 未改动。
-- **随机生成头像（#54）**：编辑资料页「随机生成头像」/「换一个」在客户端生成 32 位小写字母数字 seed 并直接预览 `GET /v1/avatars/<seed>.svg`（不调接口、不计节流）；保存时 `POST /v1/me/avatar/generated`，成功后 `avatar_url` 为绝对 URL。头像草稿互斥：照片草稿、随机 seed 草稿、恢复默认草稿；保存优先级 照片 > 随机 > 恢复默认。「恢复默认头像」在已保存头像非默认（含上传头像与随机头像）或存在任意头像草稿时可见；若已保存头像本身是默认（`avatar_url: null`），清空草稿后保存只提交其他资料改动，不发送 `DELETE`。
+- **随机生成头像（#54）**：编辑资料页「随机生成头像」/「换一个」在客户端生成 32 位小写字母数字 seed 并直接预览 `GET /v1/avatars/<seed>.svg`（不调接口、不计节流）；保存时 `me.saveGeneratedAvatar`，成功后 `avatar_url` 为绝对 URL。头像草稿互斥：照片草稿、随机 seed 草稿、恢复默认草稿；保存优先级 照片 > 随机 > 恢复默认。「恢复默认头像」在已保存头像非默认（含上传头像与随机头像）或存在任意头像草稿时可见；若已保存头像本身是默认（`avatar_url: null`），清空草稿后保存只提交其他资料改动，不发送 `DELETE`。
 - **OAuth/登录不覆盖头像**：本服务未配置第三方 social provider，`accountLinking.updateUserInfoOnLink` 未开启；邮箱密码 sign-up/sign-in 与 OAuth 2.1 authorize/consent/token 流程均不写 `users.image`，已设自定义头像在再次登录后保持（有测试覆盖）。`GET /v1/auth/oauth2/userinfo` 的 `picture` 字段若返回相对路径，由 Web 入口同一响应包装按 origin 展开（与 `image`/`avatar_url` 一致）；当前阶段客户端不请求 `openid` scope，该端点仍返回 400 `invalid_scope`（§8）。
 - **已知权衡**：头像对象 URL 带不可变缓存（同 URL 同内容）；恢复默认头像后旧对象已从 R2 删除，但已在浏览器/客户端缓存期内的旧 URL 仍可能被本地缓存命中展示。新内容使用新哈希 URL，不会出现同 URL 旧内容。
-| `POST /v1/me/blocks` | 需要 | 体 `{ "user_id" }`。屏蔽对方；幂等。不能屏蔽自己（400）。返回 204。 |
-| `DELETE /v1/me/blocks/{user_id}` | 需要 | 解除屏蔽；幂等。返回 204。 |
-| `GET /v1/me/blocks` | 需要 | 返回 `{ items: [{ user_id, nickname, avatar_url, created_at }] }` |
-| `GET /v1/me/unread` | 需要 | 未读合计：`{ "total": 3, "direct": 0, "activity_group": 1, "notices": 2 }`。徽标只挂在「消息」，`total` 为零隐藏。 |
-| `POST /v1/me/verification-email` | 需要 | 原生账号动作：给当前用户自己的邮箱发验证邮件，对应 Web `POST /v1/auth/send-verification-email`；忽略请求体里的 `email`；节流 IP 5/分 + 邮箱 5/分（超限 429 `rate_limited` + `Retry-After`）；已验证邮箱 400 `validation_failed`（`EMAIL_ALREADY_VERIFIED`）；成功 204。详见 §8。 |
-| `GET /v1/avatars/{seed}.svg` | 无 | 默认/随机头像（winkfold Doodles 静态 SVG，见 `docs/design/default-avatar.md`）。`seed` = `user_id`（默认头像）或客户端生成的 32 位字母数字随机 seed（`POST /v1/me/avatar/generated` 保存）；接受 32 位字母数字或 UUID；响应 `image/svg+xml; charset=utf-8`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；非法 seed → 400 `validation_failed` + `no-store`；不读 DB。 |
+| `me.blockUser` | 需要 | 体 `{ "user_id" }`。屏蔽对方；幂等。不能屏蔽自己（400）。返回 204。 |
+| `me.unblockUser` | 需要 | 解除屏蔽；幂等。返回 204。 |
+| `me.listBlocks` | 需要 | 返回 `{ items: [{ user_id, nickname, avatar_url, created_at }] }` |
+| `me.unread` | 需要 | 未读合计：`{ "total": 3, "direct": 0, "activity_group": 1, "notices": 2 }`。徽标只挂在「消息」，`total` 为零隐藏。 |
+| `me.sendVerificationEmail` | 需要 | 原生账号动作：给当前用户自己的邮箱发验证邮件，对应 Web `POST /v1/auth/send-verification-email`；忽略请求体里的 `email`；节流 IP 5/分 + 邮箱 5/分（超限 429 `rate_limited` + `Retry-After`）；已验证邮箱 400 `validation_failed`（`EMAIL_ALREADY_VERIFIED`）；成功 204。详见 §8。 |
+| `GET /v1/avatars/{seed}.svg` | 无 | 默认/随机头像（winkfold Doodles 静态 SVG，见 `docs/design/default-avatar.md`）。`seed` = `user_id`（默认头像）或客户端生成的 32 位字母数字随机 seed（`me.saveGeneratedAvatar` 保存）；接受 32 位字母数字或 UUID；响应 `image/svg+xml; charset=utf-8`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；非法 seed → 400 `validation_failed` + `no-store`；不读 DB。 |
 
-> 屏蔽与举报 UI 已于 2026-12-20 按产品决定下线，接口保留（`POST/DELETE/GET /v1/me/blocks`、`POST /v1/messages/{id}/report` 及 `blocked_by_me/blocked_me` 字段不变）。
+> 屏蔽与举报 UI 已于 2026-12-20 按产品决定下线，接口保留（`POST/DELETE/me.get/blocks`、`messages.report` 及 `blocked_by_me/blocked_me` 字段不变）。
 
 ---
 
@@ -220,12 +220,12 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/cities` | 无 | `{ items: City[] }`（无分页，数量小） |
-| `GET /v1/tags` | 无 | `{ items: Tag[] }`（按 name 排序） |
-| `GET /v1/locations?city_id=&tag_ids=&cursor=&limit=` | 无 | **`city_id` 必填**（缺少 → 400 `validation_failed`；未知、非市级或未开放 → 404 `city_not_open`）。该城市已发布地点，按 `id` 稳定排序。`tag_ids` 逗号分隔，须同时含全部。返回分页 `LocationPublic`；`open_activity_count` 计入每个地点。 |
-| `GET /v1/locations/{id}` | 无 | 返回 `LocationPublic`（含 `open_activity_count`）。不存在/草稿/对游客隐藏 → 404 `not_found`；已下架地点若仍被活动引用仍可读，但不出现在列表与新发布选择。 |
+| `catalog.cities` | 无 | `{ items: City[] }`（无分页，数量小） |
+| `catalog.tags` | 无 | `{ items: Tag[] }`（按 name 排序） |
+| `locations.list` | 无 | **`city_id` 必填**（缺少 → 400 `validation_failed`；未知、非市级或未开放 → 404 `city_not_open`）。该城市已发布地点，按 `id` 稳定排序。`tag_ids` 逗号分隔，须同时含全部。返回分页 `LocationPublic`；`open_activity_count` 计入每个地点。 |
+| `locations.get` | 无 | 返回 `LocationPublic`（含 `open_activity_count`）。不存在/草稿/对游客隐藏 → 404 `not_found`；已下架地点若仍被活动引用仍可读，但不出现在列表与新发布选择。 |
 
-地点的「这里的活动」用 `GET /v1/activities?city_id=&location_id=`。
+地点的「这里的活动」用 `activities.list`。
 
 ---
 
@@ -309,7 +309,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ### 3.2 发布与编辑
 
-**`POST /v1/activities`**（需要）
+**`activities.publish`**（需要）
 
 ```json
 {
@@ -331,7 +331,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 响应：首次 201 `ActivityDetail`（`viewer.role=host`）；同键同摘要 200 同一活动；同键异摘要 409 `request_key_conflict`。
 - 摘要规范化：`title` 去空白 NFC、`description` 原文去尾空白、`primary_location_id`、`type`、`starts_at`/`ends_at` 毫秒、`capacity`、`is_multi_stop`、`tag_ids` 排序去重。
 
-**`PATCH /v1/activities/{id}`**（需要，仅发起人）
+**`activities.patch`**（需要，仅发起人）
 
 ```json
 { "plan_revision": 1, "title": "新标题", "description": "……", "type": "citywalk", "tag_ids": [], "capacity": 6, "is_multi_stop": false, "starts_at": "...", "ends_at": "...", "primary_location_id": "uuid" }
@@ -363,7 +363,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ### 3.3 报名与确认
 
-**`POST /v1/activities/{id}/join`**（需要）
+**`activities.join`**（需要）
 
 ```json
 { "plan_revision": 1 }
@@ -375,14 +375,14 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 失败：`plan_changed`（409，附 `current_plan_revision`）、`activity_full`（409，附 `capacity`、`going_count`）、`recruitment_closed`（409）、`activity_cancelled`（409）、`activity_started`（409，含未成行后）、`location_not_available`（409）、`removed_cannot_rejoin`（403）。
 - 退出后重入：若已确认（`recruitment_open=0`）→ `recruitment_closed`；不重开招募。
 
-**`POST /v1/activities/{id}/leave`**（需要）
+**`activities.leave`**（需要）
 
 - 无请求体（或空对象）。仅当前有效普通成员可退出；发起人不能退出（403 `forbidden`）。非成员（已退出/被移除/none）→ 200 当前 `ActivityDetail`（幂等）。
 - 状态：`pending_confirmation`/`confirmed` 可退出；`in_progress` → 409 `activity_not_leaveable`；`cancelled`/`unformed`/`ended` → 409 `activity_terminal`。已成行退出只释放名额，不重开招募。
 - 成功：`left_at=now`、`left_reason='withdrawn'`；清除本人该群已读位；立即失去群资格（旧链接/旧请求 404）。返回 200 `ActivityDetail`（`viewer.role=former_member`、`joined=false`、`can_join` 按当前事实）。
 - 不产生正式通知（`member_removed` 只针对被移除）。
 
-**`POST /v1/activities/{id}/confirm`**（需要，仅发起人）
+**`activities.confirm`**（需要，仅发起人）
 
 ```json
 { "plan_revision": 1 }
@@ -392,13 +392,13 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 成功（同一 `batch`）：`confirmed_at=now`、`recruitment_open=0`；写群事件 `message(kind=activity_confirmed)`（`op_key` 用稳定事件键，避免重复）；写 `activity_notice_event(kind=confirmed, occurrence_key='confirmed')` + 每位当时在队的发起人与有效普通成员的 `activity_notice` + 适用 `activity_notice_email`（`pending`，仅已验证邮箱收件人；未验证也写站内通知）。不要求满员。邮件失败不回滚。
 - 响应 200 `ActivityDetail`（`lifecycle=confirmed`、`viewer.can_confirm=false`）。
 
-**`POST /v1/activities/{id}/cancel`**（需要，仅发起人）
+**`activities.cancel`**（需要，仅发起人）
 
 - 无请求体或空对象。仅发起人（非发起人 403 `forbidden`）。已取消 → 200 幂等（不产生新事件）；`unformed`/`ended` → 409 `activity_terminal`；`pending_confirmation`/`confirmed`/`in_progress` 可取消。
 - 成功（同一 `batch`）：`cancelled_at=now`、`recruitment_open=0`；写 `activity_notice_event(kind=cancelled, occurrence_key='cancelled')` + 当刻在队的发起人与有效普通成员（含已退出？不：仅当刻有效参与人；发起人是否收自己的取消通知：收件人为在队发起人与有效成员，发起人可包含，客户端可按角色展示）的 `activity_notice`/待发邮件；群内写系统事件？取消不写群事件（DB 事件种类只列 `announcement_changed/announcement_withdrawn/activity_confirmed`；确认才写群事件）。群保留资格者只读。
 - 响应 200 `ActivityDetail`（`lifecycle=cancelled`、`recruitment_open=false`）。
 
-**`POST /v1/activities/{id}/members/{user_id}/remove`**（需要，仅发起人）
+**`activities.removeMember`**（需要，仅发起人）
 
 - 只能移除当前有效普通成员（非发起人、非已退出/被移除）→ 否则 409 `member_not_active`。`cancelled`/`unformed`/`ended` → 409 `activity_terminal`；`pending_confirmation`/`confirmed`/`in_progress` 可移除。
 - 成功（同一 `batch`）：`left_at=now`、`left_reason='removed'`；清除其群读位；写 `activity_notice_event(kind=member_removed, occurrence_key='removed:{user_id}:{join_no}')` + 被移除者 `activity_notice` + 待发邮件（若适用）；不附群内容。被移除者不可自行重入（join 返回 `removed_cannot_rejoin`）。
@@ -408,10 +408,10 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/activities?city_id=&location_id=&type=&tag_ids=&cursor=&limit=` | 无（公开读，不解析会话） | 发现/地点详情「这里的活动」。**城市**：`city_id` 与 `location_id` 至少给一个；给 `location_id` 时以其所在城市为准（`city_id` 可省，若同时给须一致）；都缺 → 400 `validation_failed`；同时给且不一致 → 400 `validation_failed`；`location_id` 不存在 → 404 `not_found`；所在城市未知或未开放 → 404 `city_not_open`；已下架/草稿地点不单独报错，按过滤正常返回（通常为空列表）。**默认范围**：该城市、未取消、未结束、招募开放、`starts_at > now`、有空位。排序 `starts_at ASC, id ASC`。`location_id`、`type`、`tag_ids`（逗号分隔，全含）过滤；非法 `cursor` → 400 `validation_failed`。返回 `{ items: ActivityPublic[], next_cursor }`（列表项不带 `viewer`；本人关系见详情与 `/v1/me/activities`）。 |
-| `GET /v1/activities/{id}` | 可选 | 返回 `ActivityDetail`；匿名 `viewer=null`。已取消/终态仍可读公开字段供回看。不存在 → 404 `not_found`。 |
-| `GET /v1/activities/{id}/members` | 需要 | 仅当前发起人或有效成员（终态保留资格者也可读）→ 否则 404 `not_found`（former/none 同）。返回 `{ items: ActivityMember[] }`（发起人在首位，随后按 `joined_at ASC, user_id ASC`）。 |
-| `GET /v1/me/activities?role=&when=&cursor=&limit=` | 需要 | 我的行程。`role=joined`（有效成员，不含发起；含已退出？不：`joined` 仅当前有效普通成员）｜`role=hosted`（我发起的）｜省略表示两者都含（发起的活动 + 加入的活动，按 `starts_at` 排序）。`when=upcoming`（未进入计时终态且未取消：`pending_confirmation`/`confirmed`/`in_progress`）｜`when=past`（`ended`/`cancelled`/`unformed`）｜省略=全部。每项为 `ActivityDetail`（含我的 `viewer`）。已退出/被移除的活动不出现在「已加入」；发起人的取消活动仍在「我发起的」。排序 `starts_at DESC, id DESC`。 |
+| `activities.list` | 无（公开读，不解析会话） | 发现/地点详情「这里的活动」。**城市**：`city_id` 与 `location_id` 至少给一个；给 `location_id` 时以其所在城市为准（`city_id` 可省，若同时给须一致）；都缺 → 400 `validation_failed`；同时给且不一致 → 400 `validation_failed`；`location_id` 不存在 → 404 `not_found`；所在城市未知或未开放 → 404 `city_not_open`；已下架/草稿地点不单独报错，按过滤正常返回（通常为空列表）。**默认范围**：该城市、未取消、未结束、招募开放、`starts_at > now`、有空位。排序 `starts_at ASC, id ASC`。`location_id`、`type`、`tag_ids`（逗号分隔，全含）过滤；非法 `cursor` → 400 `validation_failed`。返回 `{ items: ActivityPublic[], next_cursor }`（列表项不带 `viewer`；本人关系见详情与 `/v1/me/activities`）。 |
+| `activities.get` | 可选 | 返回 `ActivityDetail`；匿名 `viewer=null`。已取消/终态仍可读公开字段供回看。不存在 → 404 `not_found`。 |
+| `activities.members` | 需要 | 仅当前发起人或有效成员（终态保留资格者也可读）→ 否则 404 `not_found`（former/none 同）。返回 `{ items: ActivityMember[] }`（发起人在首位，随后按 `joined_at ASC, user_id ASC`）。 |
+| `activities.myList` | 需要 | 我的行程。`role=joined`（有效成员，不含发起；含已退出？不：`joined` 仅当前有效普通成员）｜`role=hosted`（我发起的）｜省略表示两者都含（发起的活动 + 加入的活动，按 `starts_at` 排序）。`when=upcoming`（未进入计时终态且未取消：`pending_confirmation`/`confirmed`/`in_progress`）｜`when=past`（`ended`/`cancelled`/`unformed`）｜省略=全部。每项为 `ActivityDetail`（含我的 `viewer`）。已退出/被移除的活动不出现在「已加入」；发起人的取消活动仍在「我发起的」。排序 `starts_at DESC, id DESC`。 |
 
 ---
 
@@ -473,19 +473,19 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/conversations?cursor=&limit=` | 需要 | 当前用户可见会话：作为任意一端的私聊；作为发起人或有效成员（含终态仍保留资格）的活动群。排序：最近消息时间降序（无消息用会话创建时间），其次 `id`。返回 `{ items: Conversation[], next_cursor }`。每项含 `unread_count`。 |
-| `GET /v1/conversations/{id}` | 需要 | 返回 `Conversation`。不可见 → 404 `not_found`。进入群前必调，用于重取资格与 `join_no`。 |
-| `PUT /v1/conversations/{id}/announcement` | 需要 | 仅群、仅发起人、未到终态（终态 409 `group_read_only`；非发起人 403 `forbidden`；私聊 404/400 → 404 `not_found`）。体 `{ "body": "新公告" }` 或 `{ "body": null }` 撤下。`body` 非空时去首尾空白、1–500 字；空字符串按 `null` 处理或 400（取 400 `validation_failed`，禁止空串）。同事务：更新 `announcement_body`、`announcement_revision + 1`，写群事件 `message(kind=announcement_changed|announcement_withdrawn, op_key='announcement:{revision}', sender=null)`。不保存旧公告正文。响应 200 最新 `Conversation`。 |
-| `POST /v1/conversations/{id}/read` | 需要 | 体 `{ "last_read_message_id": "126", "join_no": 2 }`。群必须带与当前一致的 `join_no`（不符 409 `stale_membership` 附 `current_join_no`）；私聊不带/忽略。单调前移，不后退；返回 `{ last_read_message_id, unread_count }`。不授予访问权。 |
+| `conversations.list` | 需要 | 当前用户可见会话：作为任意一端的私聊；作为发起人或有效成员（含终态仍保留资格）的活动群。排序：最近消息时间降序（无消息用会话创建时间），其次 `id`。返回 `{ items: Conversation[], next_cursor }`。每项含 `unread_count`。 |
+| `conversations.get` | 需要 | 返回 `Conversation`。不可见 → 404 `not_found`。进入群前必调，用于重取资格与 `join_no`。 |
+| `conversations.updateAnnouncement` | 需要 | 仅群、仅发起人、未到终态（终态 409 `group_read_only`；非发起人 403 `forbidden`；私聊 404/400 → 404 `not_found`）。体 `{ "body": "新公告" }` 或 `{ "body": null }` 撤下。`body` 非空时去首尾空白、1–500 字；空字符串按 `null` 处理或 400（取 400 `validation_failed`，禁止空串）。同事务：更新 `announcement_body`、`announcement_revision + 1`，写群事件 `message(kind=announcement_changed|announcement_withdrawn, op_key='announcement:{revision}', sender=null)`。不保存旧公告正文。响应 200 最新 `Conversation`。 |
+| `conversations.markRead` | 需要 | 体 `{ "last_read_message_id": "126", "join_no": 2 }`。群必须带与当前一致的 `join_no`（不符 409 `stale_membership` 附 `current_join_no`）；私聊不带/忽略。单调前移，不后退；返回 `{ last_read_message_id, unread_count }`。不授予访问权。 |
 
 ### 4.3 消息
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/conversations/{id}/messages?limit=&before=&after=` | 需要 | 可见性重验（群按当前资格与 `after_message_id` 下界；私聊两端）。参数：`limit` 1–50 默认 30；`before`（排他，取更旧一页）与 `after`（排他，取更新一页）互斥，同时出现 400 `validation_failed`；均省略取最新一页。`items` 始终按 `id ASC` 返回。响应 `{ "items": Message[], "next_cursor": "<message id>|null" }`：`before`/无参分页时 `next_cursor` 指向下一页更旧的游标（无更多为 `null`）；`after` 分页时 `next_cursor` 指向下一页更新的游标（已追平为 `null`）。`after` 只返回 `id > after` 的可见新消息。群终态保留资格者可读；已退出/被移除者 404 `not_found`。 |
-| `POST /v1/conversations/{id}/messages` | 需要 | 体 `{ "op_key": "...", "body": "文本", "context_activity_id": null }`。群：必须当前发起人/有效成员且未到终态（离开/被移除 404 `not_found`；终态 409 `group_read_only`）；`kind` 固定 `text`，`context_activity_id` 必须为空（群消息 `context_activity_id=null`）。私聊：仅两端；任一方向屏蔽 → 403 `blocked`；`kind` 由服务端判定：若该会话尚无 `dm_request`（首问由 `ask-host` 创建），普通 `POST` 不允许发起首问 → 409 `dm_request_required`（新词表：私聊首条必须走 `POST /activities/{id}/ask-host`）；若存在 `dm_request` 且收件人从未回复 → 请求方 409 `awaiting_reply`；收件人回复即普通 `text`；之后双方可发 `text`。`body` 非空文字 1–2000 字（去首尾空白后）。同会话 `op_key` 去重：同键同发送者同规范化内容 → 200 返回原消息；同键异内容 → 409 `op_key_conflict`。响应 201（首次）/200（重放）`Message`。 |
-| `POST /v1/activities/{id}/ask-host` | 需要 | 体 `{ "op_key": "...", "body": "……" }`。问发起人：不可对自己（409 `cannot_ask_self`）；活动须未取消（否则 `activity_cancelled`/404）；发起人须活跃。找到或创建两人私聊会话（`dm_low_user_id < dm_high_user_id` 按 BINARY）。若会话已存在：同 `op_key` 重放 → 返回原消息；若已有 `dm_request`（每会话生命周期至多一条）：收件人（发起人）已回复过 → 本次作为普通 `text` 写入（带 `context_activity_id`），201；未回复 → 409 `awaiting_reply`。若不存在 `dm_request`：写入 `message(kind=dm_request, context_activity_id=活动 id)`。屏蔽 → 403 `blocked`。陌生首问按发送者节流（阈值实现可配，Phase 1 建议滑动窗口 ≤5 条/10 分钟 → 429 `rate_limited`）。响应 201/200 `{ "conversation_id": "uuid", "message": Message }`。 |
-| `POST /v1/messages/{id}/report` | 需要 | 体 `{ "message_reason": "spam|harassment|unsafe|other", "note": "可选，≤200 字" }`。仅能举报他人发送且本人当前可读的消息（否则 404 `message_not_readable`）。同人对同条不重复：首次 201 `{ "id": "uuid", "status": "open" }`；已存在返回 200 同结构，`status` 为已有记录的实际状态（`open`/`resolved`/`dismissed`）。 |
+| `conversations.listMessages` | 需要 | 可见性重验（群按当前资格与 `after_message_id` 下界；私聊两端）。参数：`limit` 1–50 默认 30；`before`（排他，取更旧一页）与 `after`（排他，取更新一页）互斥，同时出现 400 `validation_failed`；均省略取最新一页。`items` 始终按 `id ASC` 返回。响应 `{ "items": Message[], "next_cursor": "<message id>|null" }`：`before`/无参分页时 `next_cursor` 指向下一页更旧的游标（无更多为 `null`）；`after` 分页时 `next_cursor` 指向下一页更新的游标（已追平为 `null`）。`after` 只返回 `id > after` 的可见新消息。群终态保留资格者可读；已退出/被移除者 404 `not_found`。 |
+| `conversations.sendMessage` | 需要 | 体 `{ "op_key": "...", "body": "文本", "context_activity_id": null }`。群：必须当前发起人/有效成员且未到终态（离开/被移除 404 `not_found`；终态 409 `group_read_only`）；`kind` 固定 `text`，`context_activity_id` 必须为空（群消息 `context_activity_id=null`）。私聊：仅两端；任一方向屏蔽 → 403 `blocked`；`kind` 由服务端判定：若该会话尚无 `dm_request`（首问由 `ask-host` 创建），普通 `POST` 不允许发起首问 → 409 `dm_request_required`（新词表：私聊首条必须走 `POST /activities/{id}/ask-host`）；若存在 `dm_request` 且收件人从未回复 → 请求方 409 `awaiting_reply`；收件人回复即普通 `text`；之后双方可发 `text`。`body` 非空文字 1–2000 字（去首尾空白后）。同会话 `op_key` 去重：同键同发送者同规范化内容 → 200 返回原消息；同键异内容 → 409 `op_key_conflict`。响应 201（首次）/200（重放）`Message`。 |
+| `conversations.askHost` | 需要 | 体 `{ "op_key": "...", "body": "……" }`。问发起人：不可对自己（409 `cannot_ask_self`）；活动须未取消（否则 `activity_cancelled`/404）；发起人须活跃。找到或创建两人私聊会话（`dm_low_user_id < dm_high_user_id` 按 BINARY）。若会话已存在：同 `op_key` 重放 → 返回原消息；若已有 `dm_request`（每会话生命周期至多一条）：收件人（发起人）已回复过 → 本次作为普通 `text` 写入（带 `context_activity_id`），201；未回复 → 409 `awaiting_reply`。若不存在 `dm_request`：写入 `message(kind=dm_request, context_activity_id=活动 id)`。屏蔽 → 403 `blocked`。陌生首问按发送者节流（阈值实现可配，Phase 1 建议滑动窗口 ≤5 条/10 分钟 → 429 `rate_limited`）。响应 201/200 `{ "conversation_id": "uuid", "message": Message }`。 |
+| `messages.report` | 需要 | 体 `{ "message_reason": "spam|harassment|unsafe|other", "note": "可选，≤200 字" }`。仅能举报他人发送且本人当前可读的消息（否则 404 `message_not_readable`）。同人对同条不重复：首次 201 `{ "id": "uuid", "status": "open" }`；已存在返回 200 同结构，`status` 为已有记录的实际状态（`open`/`resolved`/`dismissed`）。 |
 
 ---
 
@@ -506,17 +506,17 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 ```
 
 - `kind`: `confirmed`｜`cancelled`｜`unformed`｜`host_confirm_reminder`｜`member_removed`。
-- `facts` 为发生时事实（只读展示用）：`confirmed`/`cancelled`：`{ plan_revision, starts_at, ends_at, timezone, location_name }`；`unformed`：`{ starts_at, ends_at, timezone, location_name }`；`host_confirm_reminder`：`{ plan_revision, stage }`；`member_removed`：`{ starts_at, timezone, location_name }`。不存邮箱、不存聊天正文。打开通知始终读活动现态（客户端跳 `GET /v1/activities/{activity_id}`，通知不授权）。
+- `facts` 为发生时事实（只读展示用）：`confirmed`/`cancelled`：`{ plan_revision, starts_at, ends_at, timezone, location_name }`；`unformed`：`{ starts_at, ends_at, timezone, location_name }`；`host_confirm_reminder`：`{ plan_revision, stage }`；`member_removed`：`{ starts_at, timezone, location_name }`。不存邮箱、不存聊天正文。打开通知始终读活动现态（客户端调用 `activities.get`，通知不授权）。
 - `created_at` 为入库时刻；`unformed` 的 `occurred_at` 取计划开始时刻。
 
 ### 接口
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/notices?cursor=&limit=` | 需要 | 当前用户收件通知，按 `created_at DESC, id DESC`。响应 `{ items: Notice[], next_cursor, unread_count }`（`unread_count` 为当前用户全部未读正式通知数，供角标/页首）。 |
-| `GET /v1/notices/{id}` | 需要 | 单条；非收件人 404 `not_found`/`not_notice_recipient`（统一 404 `not_found`）。 |
-| `POST /v1/notices/{id}/read` | 需要 | 标记已读；幂等；仅收件人 404。返回 `{ id, read_at }`（若已读保持原 `read_at`）。 |
-| `POST /v1/notices/read-all` | 需要 | 将本人全部未读标记已读。返回 `{ updated: 2 }`。 |
+| `notices.list` | 需要 | 当前用户收件通知，按 `created_at DESC, id DESC`。响应 `{ items: Notice[], next_cursor, unread_count }`（`unread_count` 为当前用户全部未读正式通知数，供角标/页首）。 |
+| `notices.get` | 需要 | 单条；非收件人 404 `not_found`/`not_notice_recipient`（统一 404 `not_found`）。 |
+| `notices.markRead` | 需要 | 标记已读；幂等；仅收件人 404。返回 `{ id, read_at }`（若已读保持原 `read_at`）。 |
+| `notices.markAllRead` | 需要 | 将本人全部未读标记已读。返回 `{ updated: 2 }`。 |
 
 ---
 
@@ -611,7 +611,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
   - 节流先于校验：`sign-in` 用 `THROTTLE_POLICIES.authSignIn`（IP 5/分 + 邮箱 5/分），`sign-up` 用 `authSignUp`（IP 3/分 + 邮箱 3/分），D1 跨 isolate，超限 429 `rate_limited` + `Retry-After`（秒）。
   - 错误按 §0.3 Problem Details：`invalid_credentials` 400（错误密码/未知邮箱同一句）、`email_taken` 409、`validation_failed` 400（`errors` 给出字段与 Better Auth / zod 错误码）、`account_inactive` 403、`rate_limited` 429。令牌只在响应体出现，D1 不存原文。
   - 公开入口其余 `/v1/auth/*` 仍 404；Web 入口不提供这两个原生路由（仍校验 Origin，落到 404）。OAuth 2.1 token、revoke 和发现端点继续服务原生客户端，浏览器 `/login?oauth_query` 与 `/consent` 前端链路已下线。
-- `POST /v1/me/verification-email` ↔ Web `POST /v1/auth/send-verification-email`。
+- `me.sendVerificationEmail` ↔ Web `POST /v1/auth/send-verification-email`。
   - 鉴权：`requireAuth` 同其它 `/v1/me*` 路由（Bearer opaque；无/无效/过期/已撤销 token → 401 `unauthenticated`；停用/封禁账号 → 403 `account_inactive`）。
   - 发信对象固定为 bearer 解析出的当前用户，请求体不接受也不读取 `email`（不能给别人发）。复用 Better Auth 的验证 token 与 `verify_email` 邮件（`sendIdentityEmail`）：token 为 HS256 签名 JWT（含 email、userId，1 小时有效，不写 `verifications` 表），链接仍落地 Web 域 `<APP_URL>/verify-email?token=…`，验证走 §9 第 1 条的 `GET /v1/auth/verify-email`。
   - 节流：与 Web 共用 `THROTTLE_POLICIES.authSendVerification`（action `auth.send_verification`，`cf-connecting-ip` 5 次/分 + 该用户邮箱 5 次/分，D1 跨 isolate）；节流先于发信，超限 429 `rate_limited` + `Retry-After`（秒）。

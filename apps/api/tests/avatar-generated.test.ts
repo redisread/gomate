@@ -282,6 +282,7 @@ describe("POST /v1/me/avatar/generated", () => {
       expect(res.headers.get("cache-control"), item.label).toBe("no-store");
       const problem = trpcProblem(await readTrpc(res)) as Problem;
       expectProblem(problem, "validation_failed", 400);
+      expect(problem.errors?.[0]?.path, item.label).toBe("seed");
     }
     expect(await avatarPathFromDb(user.userId)).toBe(`/v1/avatars/${SEED}.svg`);
   });

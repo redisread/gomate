@@ -12,7 +12,7 @@
 2. **点「编辑资料」才进入编辑态**：手机为整屏专注编辑页（无底部导航，顶栏 取消 / 编辑资料 / 保存）；宽窗为居中弹层（取消 / 保存）。点「保存」才写库。
 3. **页面结构**：身份头（头像 + 昵称 + 简介）+ 账号卡（邮箱与验证、当前城市、设置、退出登录）。去掉「我的 / 个人中心」页眉、独立「我的」标题和「已登录 · 深圳」。屏蔽与举报入口已按后续产品决定下线，历史说明见 §5。
 4. **账号卡补上验证邮件入口**：接现有 `POST /v1/auth/send-verification-email`，修好「注册后从未发过验证邮件、过期页却叫用户重发」的断点。
-5. **性别字段本期从界面撤掉**（`PATCH /v1/me` 不再发送 `gender`，后端字段与已有数据保留）。
+5. **性别字段本期从界面撤掉**（`me.patch` 不再发送 `gender`，后端字段与已有数据保留）。
 6. **只改前端**：`packages/app`、`apps/web` 测试、文档。不改 API、DB、URL 路由；仅 `/verify-email` 过期页文案改为指向「我的」。
 7. 宽窗两栏（左 264px 身份卡 + 右账号卡，内容 max-w 820）；390×844 真机高度首屏完整放下，无折叠问题；另验 390×660。
 
@@ -137,7 +137,7 @@
 
 ## 8. 不改动与接口确认
 
-- `PATCH /v1/me`：后端 `apps/api/src/modules/identity.ts` 对 `gender === undefined` 保留原值；前端不再发送 `gender`，已有性别数据不会被清空。API/OpenAPI/DB 不改。
+- `me.patch`：后端 `apps/api/src/modules/identity.ts` 对 `gender === undefined` 保留原值；前端不再发送 `gender`，已有性别数据不会被清空。业务协议为 tRPC；OpenAPI 仅保留 HTTP 认证/媒体端点，DB 不改。
 - `POST /v1/auth/send-verification-email`：body `{ email }`，200 `{ status: true }`；5 次/分钟 D1 限流，超限 429 + `code: "rate_limited"`；已注册未验证用户收到 `verify_email` 邮件（链接 `/verify-email?token=…`，1 小时过期）。签名/注册流程不改（`sendOnSignUp: false` 保持）。
 - URL 路由：不新增、不改；编辑态与城市偏好都是 App 内状态。旧 `/messages/blocks` 深链按现行路由回到消息列表。
 - 宽窗侧栏账户区（`account-profile`、`account-nickname`、`account-status`）、窄窗顶栏与底部导航、其它页面的 `ME_COPY.title` 引用不变。
@@ -147,7 +147,7 @@
 **自动化（`apps/web` 为主）**
 
 - 只读页：无「我的 / 个人中心」、无 `me-status`；身份头显示昵称（H1）、简介/空简介邀请文案、「编辑资料」按钮；已验证时不显示说明与发送按钮。
-- 编辑态（窄窗 390 / 宽窗 1280 各覆盖）：进入后保存禁用（`accessibilityState.disabled`）；修改昵称/简介后计数与「保存」可用性更新；保存成功回只读 + `profile-notice`「资料已保存」，并断言 `PATCH /v1/me` 请求体只含 `{ nickname, bio }`（不含 `gender`）；保存失败留在编辑态且保留输入；取消无改动直接退；有改动取消/关弹层先弹「放弃修改？」（放弃 / 继续编辑）；空昵称、超长昵称、超长简介校验；保存中防连点。
+- 编辑态（窄窗 390 / 宽窗 1280 各覆盖）：进入后保存禁用（`accessibilityState.disabled`）；修改昵称/简介后计数与「保存」可用性更新；保存成功回只读 + `profile-notice`「资料已保存」，并断言 `me.patch` 请求体只含 `{ nickname, bio }`（不含 `gender`）；保存失败留在编辑态且保留输入；取消无改动直接退；有改动取消/关弹层先弹「放弃修改？」（放弃 / 继续编辑）；空昵称、超长昵称、超长简介校验；保存中防连点。
 - 账号卡：未验证胶囊 + 说明 +「发送验证邮件」；发送成功 → `verificationSent` +「重新发送验证邮件」+ 60 秒冷却（不可点、倒计时）；发送中不可重复点；429 与网络失败文案；再次进入页面冷却重置；已验证胶囊无按钮。
 - 设置行：`me-city-row` 打开 `city-dialog`，在 `/me` 选另一城市确认后留在 `/me` 且 `me-city-value` 更新，随后去 `/discover` 默认使用该城市（mock 两个城市）；`me-settings-row` 打开外观设置并能切换当前主题/明暗偏好；`sign-out` 弹确认层含新正文，确认后登出；页面不含旧 `signOutNote`。旧屏蔽/举报 UI 不存在，`/messages/blocks` 深链回到消息列表。
 - `/verify-email` 过期页显示新文案。

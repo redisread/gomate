@@ -2,7 +2,7 @@
  * Appearance preference helpers: storage, normalization, festive resolution,
  * theme application and the guest-home palette derived from theme tokens.
  *
- * One preference shape is shared by `users.extra.appearance` (GET/PATCH /v1/me),
+ * One preference shape is shared by `users.extra.appearance` (`me.get`/`me.patch` tRPC procedures),
  * the local cache and the UI: `{ theme, mode, festive_decorations }`.
  */
 

@@ -10,7 +10,7 @@
  * Signed in and signed out both render the shared `GoMateApp`: signed out it
  * shows the guest home, and every sign-in entry opens the in-app login page.
  * The runtime it passes wires the public API origin + bearer token, 401
- * refresh-and-retry, the session (`GET /v1/me`), sign-out and the native
+ * refresh-and-retry, the session (`me.get` tRPC procedure), sign-out and the native
  * verification-email endpoint.
  */
 

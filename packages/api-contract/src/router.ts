@@ -468,11 +468,28 @@ function problemDetails(
     };
   }
 
+  if (isZodError(cause)) {
+    return {
+      code: "validation_failed",
+      status: 400,
+      title: "validation_failed",
+      request_id: requestId,
+      errors: cause.issues.map((issue) => ({
+        path: issue.path.length > 0 ? issue.path.join(".") : "body",
+        code: issue.code,
+      })),
+    };
+  }
+
   const mapped = TRPC_PROBLEM_CODES[error.code ?? ""] ?? {
     code: "internal_error",
     status: 500,
   };
   return { ...mapped, title: mapped.code, request_id: requestId };
+}
+
+function isZodError(value: unknown): value is z.ZodError {
+  return value instanceof z.ZodError;
 }
 
 function isApiError(value: unknown): value is {
