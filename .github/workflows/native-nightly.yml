@@ -5,6 +5,22 @@ name: Native nightly
 # PR test exercises, so it moved here: nightly and on demand. Pull-request CI
 # keeps the native hosts' checks and tests only.
 on:
+  push:
+    branches: [main]
+    paths:
+      - .nsh_version
+      - apps/mobile/**
+      - ext/gomate-native/**
+      - packages/app/src/app/native*
+      - packages/app/src/local-store/**
+      - packages/app/src/poster/**
+      - packages/app/src/navigation/**
+      - packages/app/src/screens/ShellScreen.tsx
+      - packages/app/src/places/**
+      - packages/app/src/profile/**
+      - .github/actions/setup-native-rust/**
+      - .github/actions/setup-workspace/**
+      - .github/workflows/ci.yml
   schedule:
     # 02:00 Asia/Shanghai (18:00 UTC)
     - cron: '0 18 * * *'
@@ -21,6 +37,7 @@ jobs:
   ios-smoke:
     name: iOS smoke package (unsigned)
     runs-on: macos-15
+    if: github.event_name != 'push'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -111,6 +128,23 @@ jobs:
           if command -v gtar >/dev/null 2>&1; then tar_bin=gtar; fi
           "$tar_bin" -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
           ls -lh nsh-target-cache.tar.zst
+      - name: Save NSH and Cargo cache
+        if: success() && steps.native-setup.outputs.rust-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.native-setup.outputs.rust-cache-primary-key }}
+      - name: Save native target cache
+        if: success() && steps.native-setup.outputs.target-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nsh-target-cache.tar.zst
+          key: ${{ steps.native-setup.outputs.target-cache-primary-key }}
       - name: Ensure native builds did not rewrite tracked files
         run: |
           if ! git diff --exit-code; then

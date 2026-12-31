@@ -274,6 +274,28 @@ jobs:
             "${SCCACHE_PATH:-sccache}" --show-stats
           fi
 
+  native-shadow:
+    name: native shadow (ubuntu)
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-native-rust
+        id: native-setup
+        with:
+          cache-key: nsh-rust-mobile
+          target-cache-key: nsh-target-mobile-debug-v3
+      - uses: ./.github/actions/setup-workspace
+      - name: Check mobile native host (Linux shadow)
+        run: pnpm --filter @gomate/mobile run check
+      - name: Test mobile native host (Linux shadow)
+        run: pnpm --filter @gomate/mobile run test
+
   check:
     name: check
     needs: [changes, workspace, native]
