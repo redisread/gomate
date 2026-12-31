@@ -33,9 +33,6 @@ describe("OpenAPI snapshot static auth entries", () => {
     for (const [path, method] of EXPECTED_AUTH_ROUTES) {
       expect(doc.paths[path]?.[method], `${method.toUpperCase()} ${path}`).toBeDefined();
     }
-    // Static entries merge alongside generated business routes.
-    expect(doc.paths["/v1/me"]?.get).toBeDefined();
-    expect(doc.paths["/v1/locations"]?.get).toBeDefined();
   });
 
   it("declares the static auth schemas without dropping generated ones", () => {

@@ -1,6 +1,6 @@
 # GoMate API 契约 · Phase 1 最小集（v1 draft）
 
-状态：审查稿（2026-12-19，@Steve）。语义以本文为准；OpenAPI 快照 `packages/api-client/contract/openapi.json` 由 `apps/api` 路由 schema 导出，必须与本文一致。实现时发现冲突先改本文再改代码。
+状态：历史语义审查稿（2026-12-19，@Steve）。本文中的旧 `/v1/<domain>` HTTP 路径仅作为历史语义标记；自 Phase 4 起，业务 JSON 的唯一传输协议是 `/v1/trpc/*`，procedure 名称与输入/输出以 `packages/api-contract/src/router.ts` 为准。仍保留标准 HTTP 的 `/v1/auth/*`、头像上传/媒体、静态头像和 `/healthz`，旧业务 REST 路径不再注册。OpenAPI 快照只描述仍保留的标准 HTTP 端点。
 
 依据：`architecture/*.md`、`database/gomate-database-model.md`、`engineering/gomate-api.md`、`engineering/overview.md`、`product-ui/README.md`。
 

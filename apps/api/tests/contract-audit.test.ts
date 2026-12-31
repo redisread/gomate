@@ -1,20 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import {
-  api,
-  bearer,
-  createBearerUser,
-  jsonRequest,
-  seedCatalog,
-  testEnv,
-  type BearerUser,
-} from "./helpers";
-
-interface Problem {
-  code: string;
-  status: number;
-  errors?: { path: string; code: string }[];
-}
+import { api, bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
+import { readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 interface Detail {
   id: string;
@@ -32,36 +19,35 @@ function futureIso(hours: number): string {
 }
 
 function patchMe(user: BearerUser, body: Record<string, unknown>): Promise<Response> {
-  return api("/v1/me", {
-    method: "PATCH",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify(body),
-  });
+  return trpcPost(api, "me.patch", body, bearer(user.token));
 }
 
-async function publish(
+async function trpcBody<T>(response: Response): Promise<T> {
+  return trpcData<T>(await readTrpc(response));
+}
+
+function publish(
   host: BearerUser,
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Response> {
-  return api(
-    "/v1/activities",
-    jsonRequest(
-      {
-        request_key: crypto.randomUUID(),
-        title: "契约核对活动",
-        description: "",
-        primary_location_id: locationId,
-        type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
-        capacity: 3,
-        is_multi_stop: false,
-        ...overrides,
-      },
-      bearer(host.token),
-    ),
+  return trpcPost(
+    api,
+    "activities.publish",
+    {
+      requestKey: crypto.randomUUID(),
+      title: "契约核对活动",
+      description: "",
+      primaryLocationId: locationId,
+      type: "citywalk",
+      tagIds: [],
+      startsAt: futureIso(48),
+      endsAt: futureIso(51),
+      capacity: 3,
+      isMultiStop: false,
+      ...overrides,
+    },
+    bearer(host.token),
   );
 }
 
@@ -71,12 +57,19 @@ async function publishOk(
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
   const res = await publish(host, locationId, overrides);
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
-  return (await res.json()) as Detail;
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  return await trpcBody<Detail>(res);
 }
 
 function action(user: BearerUser, id: string, name: string, body?: unknown): Promise<Response> {
-  return api(`/v1/activities/${id}/${name}`, jsonRequest(body ?? {}, bearer(user.token)));
+  const input = body as { plan_revision?: number } | undefined;
+  const procedure = `activities.${name}`;
+  return trpcPost(
+    api,
+    procedure,
+    input?.plan_revision === undefined ? { id } : { id, planRevision: input.plan_revision },
+    bearer(user.token),
+  );
 }
 
 describe("existing endpoints contract audit", () => {
@@ -85,31 +78,31 @@ describe("existing endpoints contract audit", () => {
 
     const unknownField = await patchMe(user, { nickname: "林默", extra: true });
     expect(unknownField.status).toBe(400);
-    expect(((await unknownField.json()) as Problem).code).toBe("validation_failed");
+    expect(trpcProblem(await readTrpc(unknownField))?.code).toBe("validation_failed");
 
     const tooLongNickname = await patchMe(user, { nickname: "x".repeat(31) });
     expect(tooLongNickname.status).toBe(400);
-    expect(((await tooLongNickname.json()) as Problem).code).toBe("validation_failed");
+    expect(trpcProblem(await readTrpc(tooLongNickname))?.code).toBe("validation_failed");
 
     const tooLongBio = await patchMe(user, { bio: "b".repeat(201) });
     expect(tooLongBio.status).toBe(400);
-    expect(((await tooLongBio.json()) as Problem).code).toBe("validation_failed");
+    expect(trpcProblem(await readTrpc(tooLongBio))?.code).toBe("validation_failed");
 
     const badGender = await patchMe(user, { gender: "unknown" });
     expect(badGender.status).toBe(400);
-    expect(((await badGender.json()) as Problem).code).toBe("validation_failed");
+    expect(trpcProblem(await readTrpc(badGender))?.code).toBe("validation_failed");
 
     const ok = await patchMe(user, { nickname: "  林默  ", bio: "简介", gender: "female" });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ nickname: "林默", bio: "简介", gender: "female" });
+    expect(await trpcBody(ok)).toMatchObject({ nickname: "林默", bio: "简介", gender: "female" });
 
     const cleared = await patchMe(user, { bio: null, gender: null });
     expect(cleared.status).toBe(200);
-    expect(await cleared.json()).toMatchObject({ nickname: "林默", bio: null, gender: null });
+    expect(await trpcBody(cleared)).toMatchObject({ nickname: "林默", bio: null, gender: null });
 
-    const me = await api("/v1/me", { headers: bearer(user.token) });
+    const me = await trpcGet(api, "me.get", null, bearer(user.token));
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({
+    expect(await trpcBody(me)).toMatchObject({
       user_id: user.userId,
       nickname: "林默",
       bio: null,
@@ -123,38 +116,42 @@ describe("existing endpoints contract audit", () => {
     const member = await createBearerUser("audit-detail-member@example.com", "Member");
     const stranger = await createBearerUser("audit-detail-stranger@example.com", "Stranger");
 
-    const missing = await api("/v1/activities/does-not-exist");
+    const missing = await trpcGet(api, "activities.get", { id: "does-not-exist" });
     expect(missing.status).toBe(404);
-    expect(((await missing.json()) as Problem).code).toBe("not_found");
+    expect(trpcProblem(await readTrpc(missing))?.code).toBe("not_found");
 
     const activity = await publishOk(host, catalog.locationId);
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(host, activity.id, "cancel")).status).toBe(200);
 
-    const anon = await api(`/v1/activities/${activity.id}`);
+    const anon = await trpcGet(api, "activities.get", { id: activity.id });
     expect(anon.status).toBe(200);
-    const anonBody = (await anon.json()) as Detail;
+    const anonBody = await trpcBody<Detail>(anon);
     expect(anonBody.lifecycle).toBe("cancelled");
     expect(anonBody.viewer).toBeNull();
 
-    const hostView = (await (
-      await api(`/v1/activities/${activity.id}`, { headers: bearer(host.token) })
-    ).json()) as Detail;
+    const hostViewResponse = await trpcGet(
+      api,
+      "activities.get",
+      { id: activity.id },
+      bearer(host.token),
+    );
+    const hostView = await trpcBody<Detail>(hostViewResponse);
     expect(hostView.viewer?.role).toBe("host");
     expect(hostView.viewer?.joined).toBe(true);
     // Terminal groups remain readable for retained eligibility (host + effective member).
     expect(hostView.viewer?.conversation_id).not.toBeNull();
 
-    const memberView = (await (
-      await api(`/v1/activities/${activity.id}`, { headers: bearer(member.token) })
-    ).json()) as Detail;
+    const memberView = await trpcBody<Detail>(
+      await trpcGet(api, "activities.get", { id: activity.id }, bearer(member.token)),
+    );
     expect(memberView.viewer?.role).toBe("member");
     expect(memberView.viewer?.joined).toBe(true);
     expect(memberView.viewer?.conversation_id).not.toBeNull();
 
-    const strangerView = (await (
-      await api(`/v1/activities/${activity.id}`, { headers: bearer(stranger.token) })
-    ).json()) as Detail;
+    const strangerView = await trpcBody<Detail>(
+      await trpcGet(api, "activities.get", { id: activity.id }, bearer(stranger.token)),
+    );
     expect(strangerView.viewer?.role).toBe("none");
     expect(strangerView.viewer?.joined).toBe(false);
     expect(strangerView.viewer?.can_join).toBe(false);
@@ -166,39 +163,39 @@ describe("existing endpoints contract audit", () => {
     const host = await createBearerUser("audit-locations-host@example.com");
     const member = await createBearerUser("audit-locations-member@example.com");
 
-    const emptyCity = await api("/v1/locations?city_id=");
+    const emptyCity = await trpcGet(api, "locations.list", { cityId: "" });
     expect(emptyCity.status).toBe(400);
-    expect(((await emptyCity.json()) as Problem).code).toBe("validation_failed");
+    expect(trpcProblem(await readTrpc(emptyCity))?.code).toBe("validation_failed");
 
     const province = await testEnv.DB.prepare(
       "SELECT id FROM region WHERE level = 'province' LIMIT 1",
     ).first<{ id: string }>();
-    const nonCity = await api(`/v1/locations?city_id=${province!.id}`);
+    const nonCity = await trpcGet(api, "locations.list", { cityId: province!.id });
     expect(nonCity.status).toBe(404);
-    expect(((await nonCity.json()) as Problem).code).toBe("city_not_open");
+    expect(trpcProblem(await readTrpc(nonCity))?.code).toBe("city_not_open");
 
     const open = await publishOk(host, catalog.locationId);
     const full = await publishOk(host, catalog.locationId, { capacity: 2 });
-    expect((await action(member, full.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, full.id, "join", { plan_revision: 1 })).status).toBe(200);
     const cancelled = await publishOk(host, catalog.locationId);
     expect((await action(host, cancelled.id, "cancel")).status).toBe(200);
     const confirmed = await publishOk(host, catalog.locationId);
     expect((await action(host, confirmed.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
-    const locationDetail = (await (await api(`/v1/locations/${catalog.locationId}`)).json()) as {
-      open_activity_count: number;
-    };
+    const locationDetail = await trpcBody<{ open_activity_count: number }>(
+      await trpcGet(api, "locations.get", { id: catalog.locationId }),
+    );
     expect(locationDetail.open_activity_count).toBe(1);
-    const listed = (await (await api(`/v1/locations?city_id=${catalog.cityId}`)).json()) as {
+    const listed = await trpcBody<{
       items: { id: string; open_activity_count: number }[];
       next_cursor: string | null;
-    };
+    }>(await trpcGet(api, "locations.list", { cityId: catalog.cityId }));
     expect(listed.items.find((l) => l.id === catalog.locationId)?.open_activity_count).toBe(1);
     expect(listed.next_cursor).toBeNull();
 
-    const openActivities = (await (
-      await api(`/v1/activities?location_id=${catalog.locationId}`)
-    ).json()) as { items: { id: string }[]; next_cursor: string | null };
+    const openActivities = await trpcBody<{ items: { id: string }[]; next_cursor: string | null }>(
+      await trpcGet(api, "activities.list", { locationId: catalog.locationId }),
+    );
     expect(openActivities.items.map((a) => a.id)).toEqual([open.id]);
     expect(openActivities.next_cursor).toBeNull();
 
@@ -208,11 +205,11 @@ describe("existing endpoints contract audit", () => {
     await testEnv.DB.prepare("UPDATE location SET status = 'archived' WHERE id = ?")
       .bind(catalog.secondLocationId)
       .run();
-    const archivedDetail = await api(`/v1/locations/${catalog.secondLocationId}`);
+    const archivedDetail = await trpcGet(api, "locations.get", { id: catalog.secondLocationId });
     expect(archivedDetail.status).toBe(200);
-    const archivedList = (await (await api(`/v1/locations?city_id=${catalog.cityId}`)).json()) as {
-      items: { id: string }[];
-    };
+    const archivedList = await trpcBody<{ items: { id: string }[] }>(
+      await trpcGet(api, "locations.list", { cityId: catalog.cityId }),
+    );
     expect(archivedList.items.some((l) => l.id === catalog.secondLocationId)).toBe(false);
   });
 });

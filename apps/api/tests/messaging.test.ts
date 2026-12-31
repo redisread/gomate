@@ -1,14 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import {
-  api,
-  bearer,
-  createBearerUser,
-  jsonRequest,
-  seedCatalog,
-  testEnv,
-  type BearerUser,
-} from "./helpers";
+import { bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
+import { api, readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 interface Problem {
   code: string;
@@ -86,12 +79,26 @@ function futureIso(hours: number): string {
   return new Date(Date.now() + hours * 3600_000).toISOString();
 }
 
+type TestResponse = Pick<Response, "status" | "headers" | "json" | "text">;
+
+async function trpcResponse(
+  request: Promise<Response>,
+  map: (data: unknown) => unknown = (data) => data,
+): Promise<TestResponse> {
+  const response = await request;
+  const item = await readTrpc(response);
+  const problem = item.error ? trpcProblem(item) : undefined;
+  const body = item.result ? map(trpcData(item)) : problem;
+  return {
+    status: response.status === 200 && problem?.httpStatus ? problem.httpStatus : response.status,
+    headers: response.headers,
+    json: async <T>() => body as T,
+    text: async () => JSON.stringify(body),
+  };
+}
+
 async function setNickname(user: BearerUser, nickname: string): Promise<void> {
-  const res = await api("/v1/me", {
-    method: "PATCH",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify({ nickname }),
-  });
+  const res = await trpcResponse(trpcPost(api, "me.patch", { nickname }, bearer(user.token)));
   if (res.status !== 200) throw new Error(`nickname failed ${res.status}`);
 }
 
@@ -100,26 +107,27 @@ async function publishOk(
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
-  const res = await api(
-    "/v1/activities",
-    jsonRequest(
+  const res = await trpcResponse(
+    trpcPost(
+      api,
+      "activities.publish",
       {
-        request_key: crypto.randomUUID(),
+        requestKey: crypto.randomUUID(),
         title: "周末老城漫步",
         description: "",
-        primary_location_id: locationId,
+        primaryLocationId: locationId,
         type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(51),
         capacity: 4,
-        is_multi_stop: false,
+        isMultiStop: false,
         ...overrides,
       },
       bearer(host.token),
     ),
   );
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
@@ -127,18 +135,23 @@ function activityAction(
   user: BearerUser,
   activityId: string,
   name: string,
-  body: unknown = {},
-): Promise<Response> {
-  return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body, bearer(user.token)));
+  body: Record<string, unknown> = {},
+): Promise<TestResponse> {
+  const procedure = `activities.${name}`;
+  const input = {
+    id: activityId,
+    ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+  };
+  return trpcResponse(trpcPost(api, procedure, input, bearer(user.token)));
 }
 
 async function joinOk(user: BearerUser, activityId: string): Promise<void> {
   const res = await activityAction(user, activityId, "join", { plan_revision: 1 });
-  if (res.status !== 201) throw new Error(`join failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`join failed ${res.status} ${await res.text()}`);
 }
 
-function getConversationReq(id: string, user: BearerUser): Promise<Response> {
-  return api(`/v1/conversations/${id}`, { headers: bearer(user.token) });
+function getConversationReq(id: string, user: BearerUser): Promise<TestResponse> {
+  return trpcResponse(trpcGet(api, "conversations.get", { id }, bearer(user.token)));
 }
 
 async function getConversation(id: string, user: BearerUser): Promise<Conversation> {
@@ -147,16 +160,38 @@ async function getConversation(id: string, user: BearerUser): Promise<Conversati
   return (await res.json()) as Conversation;
 }
 
-function listConversationsReq(user: BearerUser, query = ""): Promise<Response> {
-  return api(`/v1/conversations${query}`, { headers: bearer(user.token) });
+function queryInput(query: string): Record<string, unknown> {
+  const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+  const input: Record<string, unknown> = { limit: 20, cursor: null };
+  if (params.has("limit")) input.limit = Number(params.get("limit"));
+  if (params.has("cursor")) input.cursor = params.get("cursor");
+  return input;
+}
+
+function listConversationsReq(user: BearerUser, query = ""): Promise<TestResponse> {
+  return trpcResponse(trpcGet(api, "conversations.list", queryInput(query), bearer(user.token)));
 }
 
 function postMessageReq(
   conversationId: string,
   user: BearerUser,
   body: Record<string, unknown>,
-): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/messages`, jsonRequest(body, bearer(user.token)));
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.sendMessage",
+      {
+        conversationId,
+        opKey: body.op_key,
+        body: body.body,
+        contextActivityId: body.context_activity_id ?? null,
+        ...(body.extra !== undefined ? { extra: body.extra } : {}),
+      },
+      bearer(user.token),
+    ),
+    (data) => (data as { message: Message }).message,
+  );
 }
 
 async function postMessageOk(
@@ -166,40 +201,81 @@ async function postMessageOk(
 ): Promise<{ status: number; message: Message }> {
   const res = await postMessageReq(conversationId, user, body);
   const json = (await res.json()) as Message;
-  if (res.status !== 200 && res.status !== 201) {
+  if (res.status !== 200) {
     throw new Error(`send failed ${res.status} ${JSON.stringify(json)}`);
   }
   return { status: res.status, message: json };
 }
 
-async function getMessages(
-  conversationId: string,
-  user: BearerUser,
-  query = "",
-): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/messages${query}`, {
-    headers: bearer(user.token),
-  });
+function messagesInput(conversationId: string, query: string): Record<string, unknown> {
+  const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+  return {
+    conversationId,
+    limit: params.has("limit") ? Number(params.get("limit")) : 30,
+    before: params.get("before"),
+    after: params.get("after"),
+  };
+}
+
+function getMessages(conversationId: string, user: BearerUser, query = ""): Promise<TestResponse> {
+  return trpcResponse(
+    trpcGet(
+      api,
+      "conversations.listMessages",
+      messagesInput(conversationId, query),
+      bearer(user.token),
+    ),
+  );
 }
 
 function putAnnouncementReq(
   conversationId: string,
   user: BearerUser,
-  body: unknown,
-): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/announcement`, {
-    method: "PUT",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify(body),
-  });
+  body: { body?: string | null; extra?: unknown },
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.updateAnnouncement",
+      { id: conversationId, ...body },
+      bearer(user.token),
+    ),
+  );
 }
 
-function readReq(conversationId: string, user: BearerUser, body: unknown): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/read`, jsonRequest(body, bearer(user.token)));
+function readReq(
+  conversationId: string,
+  user: BearerUser,
+  body: Record<string, unknown>,
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.markRead",
+      {
+        id: conversationId,
+        lastReadMessageId: body.last_read_message_id,
+        joinNo: body.join_no,
+        ...(body.extra !== undefined ? { extra: body.extra } : {}),
+      },
+      bearer(user.token),
+    ),
+  );
 }
 
-function askHostReq(user: BearerUser, activityId: string, body: unknown): Promise<Response> {
-  return api(`/v1/activities/${activityId}/ask-host`, jsonRequest(body, bearer(user.token)));
+function askHostReq(
+  user: BearerUser,
+  activityId: string,
+  body: Record<string, unknown>,
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.askHost",
+      { activityId, opKey: body.op_key, body: body.body },
+      bearer(user.token),
+    ),
+  );
 }
 
 describe("conversations", () => {
@@ -258,7 +334,7 @@ describe("conversations", () => {
       body: "  欢迎  ",
       context_activity_id: null,
     });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     expect(first.message.body).toBe("欢迎");
 
     await joinOk(member, activity.id);
@@ -412,7 +488,7 @@ describe("group messages", () => {
     // op_key replay/conflict, trim normalization and reserved system prefixes.
     const key = crypto.randomUUID();
     const first = await postMessageOk(cid, host, { op_key: key, body: "  hi  " });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     expect(first.message.body).toBe("hi");
     const replay = await postMessageOk(cid, host, { op_key: key, body: "hi" });
     expect(replay.status).toBe(200);
@@ -424,7 +500,7 @@ describe("group messages", () => {
     // Client op_keys are stored per sender, so another sender reusing the same
     // client key gets an independent message.
     const otherSender = await postMessageOk(cid, member, { op_key: key, body: "hi" });
-    expect(otherSender.status).toBe(201);
+    expect(otherSender.status).toBe(200);
     expect(otherSender.message.id).not.toBe(first.message.id);
     const otherReplay = await postMessageOk(cid, member, { op_key: key, body: " hi " });
     expect(otherReplay.status).toBe(200);
@@ -683,7 +759,7 @@ describe("announcements and read state", () => {
       op_key: crypto.randomUUID(),
       body: "问一下",
     });
-    expect(ask.status).toBe(201);
+    expect(ask.status).toBe(200);
     const directId = ((await ask.json()) as { conversation_id: string }).conversation_id;
     expect((await putAnnouncementReq(directId, member, { body: "x" })).status).toBe(404);
 
@@ -780,7 +856,7 @@ describe("announcements and read state", () => {
       op_key: crypto.randomUUID(),
       body: "首问",
     });
-    expect(ask.status).toBe(201);
+    expect(ask.status).toBe(200);
 
     // One formal notice row for the host (notice APIs are task #24).
     const eventId = crypto.randomUUID();
@@ -796,13 +872,13 @@ describe("announcements and read state", () => {
     ]);
 
     const hostUnread = (await (
-      await api("/v1/me/unread", { headers: bearer(host.token) })
+      await trpcResponse(trpcGet(api, "me.unread", null, bearer(host.token)))
     ).json()) as { total: number; direct: number; activity_group: number; notices: number };
     expect(hostUnread).toEqual({ total: 2, direct: 1, activity_group: 0, notices: 1 });
 
     await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "群消息" });
     const memberUnread = (await (
-      await api("/v1/me/unread", { headers: bearer(member.token) })
+      await trpcResponse(trpcGet(api, "me.unread", null, bearer(member.token)))
     ).json()) as { total: number; direct: number; activity_group: number; notices: number };
     expect(memberUnread).toEqual({ total: 1, direct: 0, activity_group: 1, notices: 0 });
 
@@ -822,7 +898,7 @@ describe("announcements and read state", () => {
       unread_count: 0,
     });
     const hostAfter = (await (
-      await api("/v1/me/unread", { headers: bearer(host.token) })
+      await trpcResponse(trpcGet(api, "me.unread", null, bearer(host.token)))
     ).json()) as { total: number; direct: number; activity_group: number; notices: number };
     expect(hostAfter).toEqual({ total: 1, direct: 0, activity_group: 0, notices: 1 });
   });

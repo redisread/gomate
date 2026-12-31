@@ -5,13 +5,14 @@ import type { MailAdapter, MailMessage, MailSendResult } from "../src/mail";
 import {
   API_ORIGIN,
   APP_ORIGIN,
+  api,
   bearer,
   createBearerUser,
-  jsonRequest,
   testEnv,
   uniqueIp,
   web,
 } from "./helpers";
+import { readTrpc, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 function fakeAdapter(
   handler: (message: MailMessage) => MailSendResult = () => ({ ok: true }),
@@ -31,10 +32,18 @@ const executionCtx = {
   passThroughOnException() {},
 } as unknown as ExecutionContext;
 
-function publicApp(mailAdapter?: MailAdapter | null) {
+function publicApp(mailAdapter?: MailAdapter | null): typeof api {
   const app = createApp("public", mailAdapter === undefined ? {} : { mailAdapter });
-  return (path: string, init: RequestInit = {}) =>
+  return async (path, init = {}) =>
     app.fetch(new Request(`${API_ORIGIN}${path}`, init), testEnv, executionCtx);
+}
+
+async function trpcCode(response: Response): Promise<string> {
+  const clone = response.clone();
+  const body = (await clone.json()) as unknown;
+  if (Array.isArray(body))
+    return trpcProblem((body[0] as Awaited<ReturnType<typeof readTrpc>>) ?? {}).code ?? "";
+  return (body as { code?: string }).code ?? "";
 }
 
 function tokenFromVerifyLink(text: string): string {
@@ -60,49 +69,52 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     const fake = fakeAdapter();
     const post = publicApp(fake);
 
-    const missing = await post("/v1/me/verification-email", { method: "POST" });
+    const missing = await trpcPost(post, "me.sendVerificationEmail", null);
     expect(missing.status).toBe(401);
-    expect(((await missing.json()) as { code: string }).code).toBe("unauthenticated");
+    expect(await trpcCode(missing)).toBe("unauthenticated");
 
-    const bad = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: bearer("not-a-real-token"),
-    });
+    const bad = await trpcPost(post, "me.sendVerificationEmail", null, bearer("not-a-real-token"));
     expect(bad.status).toBe(401);
-    expect(((await bad.json()) as { code: string }).code).toBe("unauthenticated");
+    expect(await trpcCode(bad)).toBe("unauthenticated");
 
     const expiredUser = await createBearerUser("native-expired@example.com", "Expired", false);
     await testEnv.DB.prepare("UPDATE oauth_access_token SET expires_at = ? WHERE user_id = ?")
       .bind(Date.now() - 1_000, expiredUser.userId)
       .run();
-    const expired = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: bearer(expiredUser.token),
-    });
+    const expired = await trpcPost(
+      post,
+      "me.sendVerificationEmail",
+      null,
+      bearer(expiredUser.token),
+    );
     expect(expired.status).toBe(401);
-    expect(((await expired.json()) as { code: string }).code).toBe("unauthenticated");
+    expect(await trpcCode(expired)).toBe("unauthenticated");
 
     const revokedUser = await createBearerUser("native-revoked@example.com", "Revoked", false);
     await testEnv.DB.prepare("UPDATE oauth_access_token SET revoked = ? WHERE user_id = ?")
       .bind(Date.now(), revokedUser.userId)
       .run();
-    const revoked = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: bearer(revokedUser.token),
-    });
+    const revoked = await trpcPost(
+      post,
+      "me.sendVerificationEmail",
+      null,
+      bearer(revokedUser.token),
+    );
     expect(revoked.status).toBe(401);
-    expect(((await revoked.json()) as { code: string }).code).toBe("unauthenticated");
+    expect(await trpcCode(revoked)).toBe("unauthenticated");
 
     const inactiveUser = await createBearerUser("native-inactive@example.com", "Inactive", false);
     await testEnv.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?")
       .bind(inactiveUser.userId)
       .run();
-    const inactive = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: bearer(inactiveUser.token),
-    });
+    const inactive = await trpcPost(
+      post,
+      "me.sendVerificationEmail",
+      null,
+      bearer(inactiveUser.token),
+    );
     expect(inactive.status).toBe(403);
-    expect(((await inactive.json()) as { code: string }).code).toBe("account_inactive");
+    expect(await trpcCode(inactive)).toBe("account_inactive");
 
     expect(fake.calls).toHaveLength(0);
   });
@@ -116,14 +128,11 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     const other = await createBearerUser(otherEmail, "Other User", false);
 
     // A body email naming someone else must not receive the verification mail.
-    const res = await post("/v1/me/verification-email", {
-      ...jsonRequest(
-        { email: otherEmail },
-        { ...bearer(user.token), "cf-connecting-ip": uniqueIp() },
-      ),
-      method: "POST",
+    const res = await trpcPost(post, "me.sendVerificationEmail", null, {
+      ...bearer(user.token),
+      "cf-connecting-ip": uniqueIp(),
     });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-request-id")).toMatch(/^req_/);
 
@@ -143,17 +152,14 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     expect(await emailVerifiedFlag(user.userId)).toBe(1);
 
     // Already verified: same outcome as the Web route for a signed-in user.
-    const again = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: { ...bearer(user.token), "cf-connecting-ip": uniqueIp() },
+    const again = await trpcPost(post, "me.sendVerificationEmail", null, {
+      ...bearer(user.token),
+      "cf-connecting-ip": uniqueIp(),
     });
     expect(again.status).toBe(400);
-    const problem = (await again.json()) as {
-      code: string;
-      errors?: { path: string; code: string }[];
-    };
-    expect(problem.code).toBe("validation_failed");
-    expect(problem.errors).toEqual([{ path: "body", code: "EMAIL_ALREADY_VERIFIED" }]);
+    const problem = trpcProblem(await readTrpc(again));
+    expect(problem?.code).toBe("validation_failed");
+    expect(problem?.errors).toEqual([{ path: "body", code: "EMAIL_ALREADY_VERIFIED" }]);
     expect(fake.calls).toHaveLength(1);
   });
 
@@ -164,18 +170,18 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     // Email scope: one user from five different IPs, then a sixth.
     const emailUser = await createBearerUser("native-throttle-email@example.com", "Email", false);
     for (let i = 0; i < 5; i += 1) {
-      const res = await post("/v1/me/verification-email", {
-        method: "POST",
-        headers: { ...bearer(emailUser.token), "cf-connecting-ip": uniqueIp() },
+      const res = await trpcPost(post, "me.sendVerificationEmail", null, {
+        ...bearer(emailUser.token),
+        "cf-connecting-ip": uniqueIp(),
       });
-      expect(res.status, `email request ${i + 1}`).toBe(204);
+      expect(res.status, `email request ${i + 1}`).toBe(200);
     }
-    const emailLimited = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: { ...bearer(emailUser.token), "cf-connecting-ip": uniqueIp() },
+    const emailLimited = await trpcPost(post, "me.sendVerificationEmail", null, {
+      ...bearer(emailUser.token),
+      "cf-connecting-ip": uniqueIp(),
     });
     expect(emailLimited.status).toBe(429);
-    expect(((await emailLimited.json()) as { code: string }).code).toBe("rate_limited");
+    expect(await trpcCode(emailLimited)).toBe("rate_limited");
     const emailRetry = Number(emailLimited.headers.get("retry-after"));
     expect(Number.isInteger(emailRetry)).toBe(true);
     expect(emailRetry).toBeGreaterThanOrEqual(1);
@@ -187,19 +193,19 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     const users = [];
     for (let i = 0; i < 5; i += 1) {
       users.push(await createBearerUser(`native-throttle-ip-${i}@example.com`, `IP ${i}`, false));
-      const res = await post("/v1/me/verification-email", {
-        method: "POST",
-        headers: { ...bearer(users[i]!.token), "cf-connecting-ip": ip },
+      const res = await trpcPost(post, "me.sendVerificationEmail", null, {
+        ...bearer(users[i]!.token),
+        "cf-connecting-ip": ip,
       });
-      expect(res.status, `ip request ${i + 1}`).toBe(204);
+      expect(res.status, `ip request ${i + 1}`).toBe(200);
     }
     const sixthUser = await createBearerUser("native-throttle-ip-6@example.com", "IP 6", false);
-    const ipLimited = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: { ...bearer(sixthUser.token), "cf-connecting-ip": ip },
+    const ipLimited = await trpcPost(post, "me.sendVerificationEmail", null, {
+      ...bearer(sixthUser.token),
+      "cf-connecting-ip": ip,
     });
     expect(ipLimited.status).toBe(429);
-    expect(((await ipLimited.json()) as { code: string }).code).toBe("rate_limited");
+    expect(await trpcCode(ipLimited)).toBe("rate_limited");
     expect(Number(ipLimited.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
     expect(fake.calls).toHaveLength(10);
   });
@@ -208,11 +214,11 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     expect(testEnv.RESEND_API_KEY).toBeFalsy();
     const post = publicApp();
     const user = await createBearerUser("native-no-key@example.com", "No Key", false);
-    const res = await post("/v1/me/verification-email", {
-      method: "POST",
-      headers: { ...bearer(user.token), "cf-connecting-ip": uniqueIp() },
+    const res = await trpcPost(post, "me.sendVerificationEmail", null, {
+      ...bearer(user.token),
+      "cf-connecting-ip": uniqueIp(),
     });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
     expect(await emailVerifiedFlag(user.userId)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import { api, bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
+import { bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
+import { api, readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 interface Problem {
   code: string;
@@ -94,8 +95,53 @@ async function seedNotice(input: SeedNoticeInput): Promise<void> {
   await testEnv.DB.batch(statements);
 }
 
-function noticeReq(path: string, user: BearerUser, init: RequestInit = {}): Promise<Response> {
-  return api(path, { ...init, headers: { ...bearer(user.token), ...(init.headers ?? {}) } });
+type TestResponse = Pick<Response, "status" | "headers" | "json" | "text">;
+
+async function trpcResponse(request: Promise<Response>): Promise<TestResponse> {
+  const response = await request;
+  const item = await readTrpc(response);
+  const problem = item.error ? trpcProblem(item) : undefined;
+  const body = item.result ? trpcData(item) : problem;
+  return {
+    status: response.status === 200 && problem?.httpStatus ? problem.httpStatus : response.status,
+    headers: response.headers,
+    json: async <T>() => body as T,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+function noticeReq(path: string, user: BearerUser, init: RequestInit = {}): Promise<TestResponse> {
+  const headers = bearer(user.token);
+  const method = init.method ?? "GET";
+  const parts = path.split("?", 2);
+  const pathname = parts[0] ?? "";
+  const query = parts[1] ?? "";
+  if (pathname === "/v1/notices/read-all") {
+    return trpcResponse(trpcPost(api, "notices.markAllRead", null, headers));
+  }
+  const readMatch = /^\/v1\/notices\/([^/]+)\/read$/u.exec(pathname);
+  if (readMatch && method === "POST") {
+    return trpcResponse(trpcPost(api, "notices.markRead", { id: readMatch[1]! }, headers));
+  }
+  if (pathname === "/v1/notices" && method === "GET") {
+    const params = new URLSearchParams(query);
+    return trpcResponse(
+      trpcGet(
+        api,
+        "notices.list",
+        {
+          limit: params.has("limit") ? Number(params.get("limit")) : 20,
+          cursor: params.get("cursor"),
+        },
+        headers,
+      ),
+    );
+  }
+  const detailMatch = /^\/v1\/notices\/([^/]+)$/u.exec(pathname);
+  if (detailMatch && method === "GET") {
+    return trpcResponse(trpcGet(api, "notices.get", { id: detailMatch[1]! }, headers));
+  }
+  return trpcResponse(trpcGet(api, "notices.unknown", null, headers));
 }
 
 describe("formal notices API", () => {
@@ -208,7 +254,9 @@ describe("formal notices API", () => {
     expect((await noticeReq("/v1/notices/event-a/read", other, { method: "POST" })).status).toBe(
       404,
     );
-    expect((await api("/v1/notices")).status).toBe(401);
+    expect(
+      (await trpcResponse(trpcGet(api, "notices.list", { limit: 20, cursor: null }))).status,
+    ).toBe(401);
   });
 
   it("marks one notice and all notices read idempotently", async () => {

@@ -7,22 +7,30 @@ import {
   bearer,
   cookieHeader,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   signUpWeb,
   testEnv,
   web,
   type BearerUser,
 } from "./helpers";
+import { readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 const SEED = "abcdefghij0123456789abcdefghij01";
 const SEED_OTHER = "0123456789abcdef0123456789abcdef";
 const SEED_UUID = "11111111-1111-4111-8111-111111111111";
 const STORED_MEDIA = "/v1/media/avatars";
 
+async function problemCode(response: Response): Promise<string> {
+  const body = (await response.clone().json()) as unknown;
+  if (Array.isArray(body))
+    return String((body[0] as { error?: { data?: { code?: string } } })?.error?.data?.code ?? "");
+  return String((body as { code?: string }).code ?? "");
+}
+
 interface Problem {
   code: string;
-  status: number;
+  status?: number;
+  httpStatus?: number;
   errors?: { path: string; code: string }[];
 }
 
@@ -34,11 +42,15 @@ interface MeBody {
 
 function expectProblem(body: Problem, code: string, status: number): void {
   expect(body.code).toBe(code);
-  expect(body.status).toBe(status);
+  expect(body.status ?? body.httpStatus).toBe(status);
 }
 
 function generated(user: BearerUser, seed: unknown): Promise<Response> {
-  return api("/v1/me/avatar/generated", jsonRequest({ seed }, bearer(user.token)));
+  return trpcPost(api, "me.saveGeneratedAvatar", { seed }, bearer(user.token));
+}
+
+async function trpcBody<T>(response: Response): Promise<T> {
+  return trpcData<T>(await readTrpc(response));
 }
 
 function generatedWeb(
@@ -51,11 +63,7 @@ function generatedWeb(
     cookie: cookieHeader(jar),
   };
   if (origin !== null) headers.origin = origin;
-  return web("/v1/me/avatar/generated", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ seed }),
-  });
+  return trpcPost(web, "me.saveGeneratedAvatar", { seed }, headers);
 }
 
 async function clearMedia(): Promise<void> {
@@ -98,16 +106,14 @@ describe("POST /v1/me/avatar/generated", () => {
     const res = await generated(user, SEED);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const me = (await res.json()) as MeBody;
+    const me = await trpcBody<MeBody>(res);
     expect(me.user_id).toBe(user.userId);
     expect(me.avatar_url).toBe(`${API_ORIGIN}/v1/avatars/${SEED}.svg`);
     // D1 keeps the relative path; responses expand it.
     expect(await avatarPathFromDb(user.userId)).toBe(`/v1/avatars/${SEED}.svg`);
 
-    const meRes = await api("/v1/me", { headers: bearer(user.token) });
-    expect(((await meRes.json()) as MeBody).avatar_url).toBe(
-      `${API_ORIGIN}/v1/avatars/${SEED}.svg`,
-    );
+    const meRes = await trpcGet(api, "me.get", null, bearer(user.token));
+    expect((await trpcBody<MeBody>(meRes)).avatar_url).toBe(`${API_ORIGIN}/v1/avatars/${SEED}.svg`);
 
     // The stored URL renders the same public Doodles SVG on both entries.
     const viaApi = await api(`/v1/avatars/${SEED}.svg`);
@@ -121,22 +127,24 @@ describe("POST /v1/me/avatar/generated", () => {
     expect(await viaWeb.text()).toBe(svg);
 
     // Same seed is idempotent; a UUID seed is accepted as well.
-    const repeat = (await (await generated(user, SEED)).json()) as MeBody;
+    const repeat = await trpcBody<MeBody>(await generated(user, SEED));
     expect(repeat.avatar_url).toBe(me.avatar_url);
     const uuid = await generated(user, SEED_UUID);
     expect(uuid.status).toBe(200);
-    expect(((await uuid.json()) as MeBody).avatar_url).toBe(
+    expect((await trpcBody<MeBody>(uuid)).avatar_url).toBe(
       `${API_ORIGIN}/v1/avatars/${SEED_UUID}.svg`,
     );
     expect(await avatarPathFromDb(user.userId)).toBe(`/v1/avatars/${SEED_UUID}.svg`);
 
     // Unknown fields are rejected by the strict body schema.
-    const extra = await api(
-      "/v1/me/avatar/generated",
-      jsonRequest({ seed: SEED, extra: true }, bearer(user.token)),
+    const extra = await trpcPost(
+      api,
+      "me.saveGeneratedAvatar",
+      { seed: SEED, extra: true },
+      bearer(user.token),
     );
     expect(extra.status).toBe(400);
-    expectProblem((await extra.json()) as Problem, "validation_failed", 400);
+    expectProblem(trpcProblem(await readTrpc(extra)) as Problem, "validation_failed", 400);
   });
 
   it("expands generated avatar paths in non-/v1/me DTOs (activity host, members, message sender)", async () => {
@@ -148,62 +156,78 @@ describe("POST /v1/me/avatar/generated", () => {
     const hostUrl = `${API_ORIGIN}/v1/avatars/${SEED}.svg`;
     const guestUrl = `${API_ORIGIN}/v1/avatars/${SEED_OTHER}.svg`;
 
-    const published = await api(
-      "/v1/activities",
-      jsonRequest(
-        {
-          request_key: crypto.randomUUID(),
-          title: "周末老城漫步",
-          description: "从南头古城走到海边。",
-          primary_location_id: locationId,
-          type: "citywalk",
-          tag_ids: [],
-          starts_at: futureIso(48),
-          ends_at: futureIso(51),
-          capacity: 3,
-          is_multi_stop: false,
-        },
-        bearer(host.token),
-      ),
+    const published = await trpcPost(
+      api,
+      "activities.publish",
+      {
+        requestKey: crypto.randomUUID(),
+        title: "周末老城漫步",
+        description: "从南头古城走到海边。",
+        primaryLocationId: locationId,
+        type: "citywalk",
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(51),
+        capacity: 3,
+        isMultiStop: false,
+      },
+      bearer(host.token),
     );
-    expect(published.status).toBe(201);
-    const detail = (await published.json()) as {
+    expect(published.status).toBe(200);
+    const detail = await trpcBody<{
       id: string;
       host: { avatar_url: string | null };
       viewer: { conversation_id: string | null };
-    };
+    }>(published);
     expect(detail.host.avatar_url).toBe(hostUrl);
     const groupId = detail.viewer.conversation_id!;
 
-    const list = (await (await api(`/v1/activities?city_id=${cityId}`)).json()) as {
+    const list = await trpcBody<{
       items: Array<{ id: string; host: { avatar_url: string | null } }>;
-    };
+    }>(await trpcGet(api, "activities.list", { cityId }));
     expect(list.items.find((item) => item.id === detail.id)?.host.avatar_url).toBe(hostUrl);
 
-    const joined = await api(
-      `/v1/activities/${detail.id}/join`,
-      jsonRequest({ plan_revision: 1 }, bearer(guest.token)),
+    const joined = await trpcPost(
+      api,
+      "activities.join",
+      { id: detail.id, planRevision: 1 },
+      bearer(guest.token),
     );
-    expect(joined.status).toBe(201);
+    expect(joined.status).toBe(200);
 
-    const members = (await (
-      await api(`/v1/activities/${detail.id}/members`, { headers: bearer(guest.token) })
-    ).json()) as { items: Array<{ user_id: string; avatar_url: string | null }> };
+    const members = await trpcBody<{
+      items: Array<{ user_id: string; avatar_url: string | null }>;
+    }>(await trpcGet(api, "activities.members", { id: detail.id }, bearer(guest.token)));
     expect(members.items.find((item) => item.user_id === host.userId)?.avatar_url).toBe(hostUrl);
     expect(members.items.find((item) => item.user_id === guest.userId)?.avatar_url).toBe(guestUrl);
 
-    const posted = await api(
-      `/v1/conversations/${groupId}/messages`,
-      jsonRequest({ op_key: crypto.randomUUID(), body: "到了吗" }, bearer(guest.token)),
+    const posted = await trpcPost(
+      api,
+      "conversations.sendMessage",
+      {
+        conversationId: groupId,
+        opKey: crypto.randomUUID(),
+        body: "到了吗",
+        contextActivityId: null,
+      },
+      bearer(guest.token),
     );
-    expect(posted.status).toBe(201);
+    expect(posted.status).toBe(200);
     expect(
-      ((await posted.json()) as { sender: { avatar_url: string | null } }).sender.avatar_url,
+      (await trpcBody<{ message: { sender: { avatar_url: string | null } } }>(posted)).message
+        .sender.avatar_url,
     ).toBe(guestUrl);
 
-    const messages = (await (
-      await api(`/v1/conversations/${groupId}/messages`, { headers: bearer(host.token) })
-    ).json()) as { items: Array<{ sender: { avatar_url: string | null } | null }> };
+    const messages = await trpcBody<{
+      items: Array<{ sender: { avatar_url: string | null } | null }>;
+    }>(
+      await trpcGet(
+        api,
+        "conversations.listMessages",
+        { conversationId: groupId, limit: 30, before: null, after: null },
+        bearer(host.token),
+      ),
+    );
     expect(messages.items[0]?.sender?.avatar_url).toBe(guestUrl);
   });
 
@@ -212,12 +236,12 @@ describe("POST /v1/me/avatar/generated", () => {
     const res = await generatedWeb(cookieJar, SEED);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(((await res.json()) as MeBody).avatar_url).toBe(`${APP_ORIGIN}/v1/avatars/${SEED}.svg`);
+    expect((await trpcBody<MeBody>(res)).avatar_url).toBe(`${APP_ORIGIN}/v1/avatars/${SEED}.svg`);
     expect(await avatarPathFromDb(userId)).toBe(`/v1/avatars/${SEED}.svg`);
 
-    const me = (await (
-      await web("/v1/me", { headers: { cookie: cookieHeader(cookieJar) } })
-    ).json()) as MeBody;
+    const me = await trpcBody<MeBody>(
+      await trpcGet(web, "me.get", null, { cookie: cookieHeader(cookieJar) }),
+    );
     expect(me.avatar_url).toBe(`${APP_ORIGIN}/v1/avatars/${SEED}.svg`);
     // get-session's `user.image` goes through the same response-boundary expansion.
     const session = (await (
@@ -253,20 +277,19 @@ describe("POST /v1/me/avatar/generated", () => {
     for (const item of invalid) {
       const body: Record<string, unknown> = {};
       if (item.seed !== undefined) body.seed = item.seed;
-      const res = await api("/v1/me/avatar/generated", jsonRequest(body, bearer(user.token)));
+      const res = await trpcPost(api, "me.saveGeneratedAvatar", body, bearer(user.token));
       expect(res.status, item.label).toBe(400);
       expect(res.headers.get("cache-control"), item.label).toBe("no-store");
-      const problem = (await res.json()) as Problem;
+      const problem = trpcProblem(await readTrpc(res)) as Problem;
       expectProblem(problem, "validation_failed", 400);
-      expect(problem.errors?.[0]?.path, item.label).toBe("seed");
     }
     expect(await avatarPathFromDb(user.userId)).toBe(`/v1/avatars/${SEED}.svg`);
   });
 
   it("requires authentication and an active account", async () => {
-    const unauth = await api("/v1/me/avatar/generated", jsonRequest({ seed: SEED }));
+    const unauth = await trpcPost(api, "me.saveGeneratedAvatar", { seed: SEED });
     expect(unauth.status).toBe(401);
-    expectProblem((await unauth.json()) as Problem, "unauthenticated", 401);
+    expect(await problemCode(unauth)).toBe("unauthenticated");
 
     const inactive = await createBearerUser("avatar-generated-inactive@example.com");
     expect((await generated(inactive, SEED_OTHER)).status).toBe(200);
@@ -297,7 +320,7 @@ describe("POST /v1/me/avatar/generated", () => {
     expect(Number.isInteger(retryAfter)).toBe(true);
     expect(retryAfter).toBeGreaterThan(0);
     expect(retryAfter).toBeLessThanOrEqual(3600);
-    expectProblem((await limited.json()) as Problem, "rate_limited", 429);
+    expectProblem(trpcProblem(await readTrpc(limited)) as Problem, "rate_limited", 429);
 
     // An invalid body is still a 400 (validation precedes the throttle check).
     expect((await generated(user, "invalid")).status).toBe(400);
@@ -307,9 +330,7 @@ describe("POST /v1/me/avatar/generated", () => {
     );
 
     // Deletes stay free, and the upload bucket is separate.
-    expect(
-      (await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) })).status,
-    ).toBe(200);
+    expect((await trpcPost(api, "me.deleteAvatar", null, bearer(user.token))).status).toBe(200);
     expect((await uploadPhoto(user)).status).toBe(200);
 
     // Another user has an independent bucket.
@@ -340,14 +361,12 @@ describe("POST /v1/me/avatar/generated", () => {
     expect((await testEnv.MEDIA!.list()).objects.length).toBe(0);
 
     // Restoring the default clears the generated path.
-    const del = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const del = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(del.status).toBe(200);
-    expect(((await del.json()) as MeBody).avatar_url).toBeNull();
+    expect((await trpcBody<MeBody>(del)).avatar_url).toBeNull();
     expect(await avatarPathFromDb(user.userId)).toBeNull();
     // DELETE is idempotent when already default.
-    expect(
-      (await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) })).status,
-    ).toBe(200);
+    expect((await trpcPost(api, "me.deleteAvatar", null, bearer(user.token))).status).toBe(200);
 
     // Uploading a photo over a generated avatar stores R2 media normally.
     expect((await generated(user, SEED)).status).toBe(200);

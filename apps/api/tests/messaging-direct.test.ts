@@ -1,14 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import {
-  api,
-  bearer,
-  createBearerUser,
-  jsonRequest,
-  seedCatalog,
-  testEnv,
-  type BearerUser,
-} from "./helpers";
+import { bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
+import { api, readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 interface Problem {
   code: string;
@@ -67,12 +60,26 @@ function futureIso(hours: number): string {
   return new Date(Date.now() + hours * 3600_000).toISOString();
 }
 
+type TestResponse = Pick<Response, "status" | "headers" | "json" | "text">;
+
+async function trpcResponse(
+  request: Promise<Response>,
+  map: (data: unknown) => unknown = (data) => data,
+): Promise<TestResponse> {
+  const response = await request;
+  const item = await readTrpc(response);
+  const problem = item.error ? trpcProblem(item) : undefined;
+  const body = item.result ? map(trpcData(item)) : problem;
+  return {
+    status: response.status === 200 && problem?.httpStatus ? problem.httpStatus : response.status,
+    headers: response.headers,
+    json: async <T>() => body as T,
+    text: async () => JSON.stringify(body),
+  };
+}
+
 async function setNickname(user: BearerUser, nickname: string): Promise<void> {
-  const res = await api("/v1/me", {
-    method: "PATCH",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify({ nickname }),
-  });
+  const res = await trpcResponse(trpcPost(api, "me.patch", { nickname }, bearer(user.token)));
   if (res.status !== 200) throw new Error(`nickname failed ${res.status}`);
 }
 
@@ -81,26 +88,27 @@ async function publishOk(
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
-  const res = await api(
-    "/v1/activities",
-    jsonRequest(
+  const res = await trpcResponse(
+    trpcPost(
+      api,
+      "activities.publish",
       {
-        request_key: crypto.randomUUID(),
+        requestKey: crypto.randomUUID(),
         title: "周末老城漫步",
         description: "",
-        primary_location_id: locationId,
+        primaryLocationId: locationId,
         type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(51),
         capacity: 4,
-        is_multi_stop: false,
+        isMultiStop: false,
         ...overrides,
       },
       bearer(host.token),
     ),
   );
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
@@ -108,34 +116,72 @@ function action(
   user: BearerUser,
   activityId: string,
   name: string,
-  body: unknown = {},
-): Promise<Response> {
-  return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body, bearer(user.token)));
+  body: Record<string, unknown> = {},
+): Promise<TestResponse> {
+  const input = {
+    id: activityId,
+    ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+  };
+  return trpcResponse(trpcPost(api, `activities.${name}`, input, bearer(user.token)));
 }
 
 async function joinOk(user: BearerUser, activityId: string): Promise<void> {
   const res = await action(user, activityId, "join", { plan_revision: 1 });
-  if (res.status !== 201) throw new Error(`join failed ${res.status}`);
+  if (res.status !== 200) throw new Error(`join failed ${res.status}`);
 }
 
-function askHostReq(user: BearerUser, activityId: string, body: unknown): Promise<Response> {
-  return api(`/v1/activities/${activityId}/ask-host`, jsonRequest(body, bearer(user.token)));
+function askHostReq(
+  user: BearerUser,
+  activityId: string,
+  body: Record<string, unknown>,
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.askHost",
+      { activityId, opKey: body.op_key, body: body.body },
+      bearer(user.token),
+    ),
+  );
 }
 
 function postMessageReq(
   conversationId: string,
   user: BearerUser,
   body: Record<string, unknown>,
-): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/messages`, jsonRequest(body, bearer(user.token)));
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "conversations.sendMessage",
+      {
+        conversationId,
+        opKey: body.op_key,
+        body: body.body,
+        contextActivityId: body.context_activity_id ?? null,
+        ...(body.extra !== undefined ? { extra: body.extra } : {}),
+      },
+      bearer(user.token),
+    ),
+    (data) => (data as { message: Message }).message,
+  );
 }
 
-function getMessagesReq(conversationId: string, user: BearerUser): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}/messages`, { headers: bearer(user.token) });
+function getMessagesReq(conversationId: string, user: BearerUser): Promise<TestResponse> {
+  return trpcResponse(
+    trpcGet(
+      api,
+      "conversations.listMessages",
+      { conversationId, limit: 30, before: null, after: null },
+      bearer(user.token),
+    ),
+  );
 }
 
-function getConversationReq(conversationId: string, user: BearerUser): Promise<Response> {
-  return api(`/v1/conversations/${conversationId}`, { headers: bearer(user.token) });
+function getConversationReq(conversationId: string, user: BearerUser): Promise<TestResponse> {
+  return trpcResponse(
+    trpcGet(api, "conversations.get", { id: conversationId }, bearer(user.token)),
+  );
 }
 
 async function getConversation(conversationId: string, user: BearerUser): Promise<Conversation> {
@@ -144,16 +190,32 @@ async function getConversation(conversationId: string, user: BearerUser): Promis
   return (await res.json()) as Conversation;
 }
 
-function blockReq(user: BearerUser, targetId: string): Promise<Response> {
-  return api("/v1/me/blocks", jsonRequest({ user_id: targetId }, bearer(user.token)));
+function blockReq(user: BearerUser, targetId: string): Promise<TestResponse> {
+  return trpcResponse(trpcPost(api, "me.blockUser", { userId: targetId }, bearer(user.token)));
 }
 
-function unblockReq(user: BearerUser, targetId: string): Promise<Response> {
-  return api(`/v1/me/blocks/${targetId}`, { method: "DELETE", headers: bearer(user.token) });
+function unblockReq(user: BearerUser, targetId: string): Promise<TestResponse> {
+  return trpcResponse(trpcPost(api, "me.unblockUser", { userId: targetId }, bearer(user.token)));
 }
 
-function reportReq(user: BearerUser, messageId: string, body: unknown): Promise<Response> {
-  return api(`/v1/messages/${messageId}/report`, jsonRequest(body, bearer(user.token)));
+function reportReq(
+  user: BearerUser,
+  messageId: string,
+  body: Record<string, unknown>,
+): Promise<TestResponse> {
+  return trpcResponse(
+    trpcPost(
+      api,
+      "messages.report",
+      {
+        messageId,
+        messageReason: body.message_reason,
+        ...(body.note !== undefined ? { note: body.note } : {}),
+        ...(body.extra !== undefined ? { extra: body.extra } : {}),
+      },
+      bearer(user.token),
+    ),
+  );
 }
 
 describe("ask-host and direct conversations", () => {
@@ -211,7 +273,7 @@ describe("ask-host and direct conversations", () => {
 
     const key = crypto.randomUUID();
     const first = await askHostReq(asker, activity.id, { op_key: key, body: "  你好发起人  " });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     const created = (await first.json()) as AskHostResult;
     expect(created.message).toMatchObject({
       conversation_id: created.conversation_id,
@@ -285,7 +347,7 @@ describe("ask-host and direct conversations", () => {
       op_key: crypto.randomUUID(),
       body: "收到",
     });
-    expect(reply.status).toBe(201);
+    expect(reply.status).toBe(200);
     expect((await reply.json()) as Message).toMatchObject({
       kind: "text",
       sender: { user_id: host.userId },
@@ -300,12 +362,12 @@ describe("ask-host and direct conversations", () => {
       op_key: followUpKey,
       body: "谢谢",
     });
-    expect(followUp.status).toBe(201);
+    expect(followUp.status).toBe(200);
     const hostSameKey = await postMessageReq(created.conversation_id, host, {
       op_key: followUpKey,
       body: "不客气",
     });
-    expect(hostSameKey.status).toBe(201);
+    expect(hostSameKey.status).toBe(200);
     expect(((await hostSameKey.json()) as Message).id).not.toBe(
       ((await followUp.json()) as Message).id,
     );
@@ -317,7 +379,7 @@ describe("ask-host and direct conversations", () => {
       op_key: crypto.randomUUID(),
       body: "另一个活动的问题",
     });
-    expect(contextAsk.status).toBe(201);
+    expect(contextAsk.status).toBe(200);
     const contextResult = (await contextAsk.json()) as AskHostResult;
     expect(contextResult.conversation_id).toBe(created.conversation_id);
     expect(contextResult.message).toMatchObject({
@@ -366,13 +428,13 @@ describe("ask-host and direct conversations", () => {
       op_key: crypto.randomUUID(),
       body: "你好",
     });
-    expect(ask.status).toBe(201);
+    expect(ask.status).toBe(200);
     const cid = ((await ask.json()) as AskHostResult).conversation_id;
     const reply = await postMessageReq(cid, host, {
       op_key: crypto.randomUUID(),
       body: "回复",
     });
-    expect(reply.status).toBe(201);
+    expect(reply.status).toBe(200);
 
     // Self/existing-target block validation, idempotency and listing.
     const selfBlock = await blockReq(asker, asker.userId);
@@ -380,9 +442,11 @@ describe("ask-host and direct conversations", () => {
     expect(((await selfBlock.json()) as Problem).code).toBe("validation_failed");
     const missingBlock = await blockReq(asker, "missing-user");
     expect(missingBlock.status).toBe(404);
-    expect((await blockReq(asker, host.userId)).status).toBe(204);
-    expect((await blockReq(asker, host.userId)).status).toBe(204);
-    const list = (await (await api("/v1/me/blocks", { headers: bearer(asker.token) })).json()) as {
+    expect((await blockReq(asker, host.userId)).status).toBe(200);
+    expect((await blockReq(asker, host.userId)).status).toBe(200);
+    const list = (await (
+      await trpcResponse(trpcGet(api, "me.listBlocks", null, bearer(asker.token)))
+    ).json()) as {
       items: {
         user_id: string;
         nickname: string | null;
@@ -434,29 +498,29 @@ describe("ask-host and direct conversations", () => {
     // Blocks do not affect activity group membership or messaging.
     await joinOk(asker, activity.id);
     const activityDetail = (await (
-      await api(`/v1/activities/${activity.id}`, { headers: bearer(asker.token) })
+      await trpcResponse(trpcGet(api, "activities.get", { id: activity.id }, bearer(asker.token)))
     ).json()) as { viewer: { conversation_id: string } };
     const groupId = activityDetail.viewer.conversation_id;
     const groupSend = await postMessageReq(groupId, asker, {
       op_key: crypto.randomUUID(),
       body: "群聊不受屏蔽影响",
     });
-    expect(groupSend.status).toBe(201);
+    expect(groupSend.status).toBe(200);
     const groupReply = await postMessageReq(groupId, host, {
       op_key: crypto.randomUUID(),
       body: "收到",
     });
-    expect(groupReply.status).toBe(201);
+    expect(groupReply.status).toBe(200);
 
-    expect((await unblockReq(asker, host.userId)).status).toBe(204);
-    expect((await unblockReq(asker, host.userId)).status).toBe(204);
+    expect((await unblockReq(asker, host.userId)).status).toBe(200);
+    expect((await unblockReq(asker, host.userId)).status).toBe(200);
     expect((await getConversation(cid, asker)).blocked_by_me).toBe(false);
     expect((await getConversation(cid, host)).blocked_me).toBe(false);
     const unblockedSend = await postMessageReq(cid, asker, {
       op_key: crypto.randomUUID(),
       body: "恢复",
     });
-    expect(unblockedSend.status).toBe(201);
+    expect(unblockedSend.status).toBe(200);
   });
 
   it("throttles stranger first questions per sender (5 / 10 min) and ignores replays", async () => {
@@ -472,7 +536,7 @@ describe("ask-host and direct conversations", () => {
 
     const key0 = crypto.randomUUID();
     const first = await askHostReq(sender, activities[0]!.id, { op_key: key0, body: "问题0" });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     for (let index = 0; index < 3; index += 1) {
       const replay = await askHostReq(sender, activities[0]!.id, { op_key: key0, body: "问题0" });
       expect(replay.status).toBe(200);
@@ -482,7 +546,7 @@ describe("ask-host and direct conversations", () => {
         op_key: crypto.randomUUID(),
         body: `问题${index}`,
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
     }
     const blocked = await askHostReq(sender, activities[5]!.id, {
       op_key: crypto.randomUUID(),
@@ -543,7 +607,7 @@ describe("message reports", () => {
       message_reason: "harassment",
       note: "  说明  ",
     });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     const report = (await first.json()) as { id: string; status: string };
     expect(report.status).toBe("open");
     const duplicate = await reportReq(member, hostMessage.id, { message_reason: "spam" });
@@ -562,10 +626,10 @@ describe("message reports", () => {
       op_key: crypto.randomUUID(),
       body: "首问",
     });
-    expect(ask.status).toBe(201);
+    expect(ask.status).toBe(200);
     const askResult = (await ask.json()) as AskHostResult;
     const directReport = await reportReq(host, askResult.message.id, { message_reason: "unsafe" });
-    expect(directReport.status).toBe(201);
+    expect(directReport.status).toBe(200);
 
     // Hidden messages and system events are not reportable; exited/lower-bound
     // messages also become unreadable.
@@ -606,7 +670,7 @@ describe("messaging concurrency", () => {
       postMessageReq(cid, host, { op_key: key, body: "并发" }),
       postMessageReq(cid, host, { op_key: key, body: "并发" }),
     ]);
-    expect(sameKey.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(sameKey.map((r) => r.status).sort()).toEqual([200, 200]);
     const sameMessages = await Promise.all(sameKey.map((r) => r.json() as Promise<Message>));
     expect(sameMessages[0]!.id).toBe(sameMessages[1]!.id);
     const count = await testEnv.DB.prepare(
@@ -621,7 +685,7 @@ describe("messaging concurrency", () => {
       reportReq(member, reportMessage.id, { message_reason: "spam" }),
       reportReq(member, reportMessage.id, { message_reason: "spam" }),
     ]);
-    expect(reports.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(reports.map((r) => r.status).sort()).toEqual([200, 200]);
     const reportBodies = await Promise.all(
       reports.map((r) => r.json() as Promise<{ id: string; status: string }>),
     );
@@ -634,16 +698,22 @@ describe("messaging concurrency", () => {
     expect(reportCount?.n).toBe(1);
 
     const announcements = await Promise.all([
-      api(`/v1/conversations/${cid}/announcement`, {
-        method: "PUT",
-        headers: { "content-type": "application/json", ...bearer(host.token) },
-        body: JSON.stringify({ body: "公告甲" }),
-      }),
-      api(`/v1/conversations/${cid}/announcement`, {
-        method: "PUT",
-        headers: { "content-type": "application/json", ...bearer(host.token) },
-        body: JSON.stringify({ body: "公告乙" }),
-      }),
+      trpcResponse(
+        trpcPost(
+          api,
+          "conversations.updateAnnouncement",
+          { id: cid, body: "公告甲" },
+          bearer(host.token),
+        ),
+      ),
+      trpcResponse(
+        trpcPost(
+          api,
+          "conversations.updateAnnouncement",
+          { id: cid, body: "公告乙" },
+          bearer(host.token),
+        ),
+      ),
     ]);
     expect(announcements.map((r) => r.status)).toEqual([200, 200]);
     const finalConv = await getConversation(cid, host);
@@ -673,7 +743,7 @@ describe("messaging concurrency", () => {
       askHostReq(asker, activity.id, { op_key: key, body: "并发首问" }),
       askHostReq(asker, activity.id, { op_key: key, body: "并发首问" }),
     ]);
-    expect(sameKey.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(sameKey.map((r) => r.status).sort()).toEqual([200, 200]);
     const sameBodies = await Promise.all(sameKey.map((r) => r.json() as Promise<AskHostResult>));
     expect(sameBodies[0]!.conversation_id).toBe(sameBodies[1]!.conversation_id);
     expect(sameBodies[0]!.message.id).toBe(sameBodies[1]!.message.id);
@@ -685,7 +755,7 @@ describe("messaging concurrency", () => {
       askHostReq(asker, secondActivity.id, { op_key: crypto.randomUUID(), body: "首问B" }),
     ]);
     const statuses = differentKeys.map((r) => r.status).sort();
-    expect(statuses).toEqual([201, 409]);
+    expect(statuses).toEqual([200, 409]);
     const conflictRes = differentKeys.find((r) => r.status === 409)!;
     expect(((await conflictRes.json()) as Problem).code).toBe("awaiting_reply");
 

@@ -5,30 +5,36 @@ export interface TrpcBatchItem {
   error?: { data?: { code?: string; httpStatus?: number; requestId?: string; errors?: unknown } };
 }
 
+type TestRequest = (path: string, init?: RequestInit) => Response | Promise<Response>;
+
 function encodedInput(input: unknown): string {
   return encodeURIComponent(JSON.stringify({ 0: input }));
 }
 
 export function trpcGet(
-  request: typeof api | typeof web,
+  request: TestRequest,
   procedure: string,
   input: unknown = null,
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  return request(`/v1/trpc/${procedure}?batch=1&input=${encodedInput(input)}`, { headers });
+  return Promise.resolve(
+    request(`/v1/trpc/${procedure}?batch=1&input=${encodedInput(input)}`, { headers }),
+  );
 }
 
 export function trpcPost(
-  request: typeof api | typeof web,
+  request: TestRequest,
   procedure: string,
   input: unknown = null,
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  return request(`/v1/trpc/${procedure}?batch=1`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ 0: input }),
-  });
+  return Promise.resolve(
+    request(`/v1/trpc/${procedure}?batch=1`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ 0: input }),
+    }),
+  );
 }
 
 export async function readTrpc(response: Response): Promise<TrpcBatchItem> {
@@ -41,7 +47,9 @@ export function trpcData<T>(item: TrpcBatchItem): T {
   return item.result.data as T;
 }
 
-export function trpcProblem(item: TrpcBatchItem): NonNullable<TrpcBatchItem["error"]>["data"] {
+export function trpcProblem(
+  item: TrpcBatchItem,
+): NonNullable<NonNullable<TrpcBatchItem["error"]>["data"]> {
   if (!item.error || !item.error.data) throw new Error(JSON.stringify(item));
   return item.error.data;
 }
