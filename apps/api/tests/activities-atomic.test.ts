@@ -292,7 +292,7 @@ describe("D1 atomic batch concurrency", () => {
     const joinedCount = joinRes.filter((r) => r.status === 200).length;
     expect(joinedCount).toBe(confirmed.going_count - 1);
     for (let i = 0; i < joinRes.length; i += 1) {
-      expect([201, 409]).toContain(joinRes[i]?.status);
+      expect([200, 409]).toContain(joinRes[i]?.status);
       if (joinRes[i]?.status === 409) expect(joinBodies[i]?.code).toBe("recruitment_closed");
     }
 
