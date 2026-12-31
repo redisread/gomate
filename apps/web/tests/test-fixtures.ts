@@ -217,6 +217,7 @@ function trpcNetwork(network: Net): Net {
     const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
     const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
     const results: unknown[] = [];
+    let maxDelay = 0;
     for (const [index, procedure] of procedures.entries()) {
       const inputEntry = inputs[String(index)] ?? (procedures.length === 1 ? inputs : undefined);
       const input = (
@@ -234,7 +235,9 @@ function trpcNetwork(network: Net): Net {
             const sessionResponse = (await networkResponse(sessionFixture, {
               ...request,
               url: sessionUrl,
-            })) as { body?: { user?: Record<string, unknown> } | null };
+            })) as { body?: { user?: Record<string, unknown> } | null; delay?: number };
+            if (typeof sessionResponse.delay === "number")
+              maxDelay = Math.max(maxDelay, sessionResponse.delay);
             const user = sessionResponse.body?.user;
             results.push({
               result: {
@@ -261,24 +264,26 @@ function trpcNetwork(network: Net): Net {
           results.push({ result: { data: { items: [], next_cursor: null } } });
           continue;
         }
-        return {
-          status: 404,
-          headers: { "content-type": "application/json" },
-          body: [
-            {
-              error: {
-                message: "not_found",
-                code: -32004,
-                data: { code: "not_found", httpStatus: 404, requestId: "req_fixture_not_found" },
-              },
-            },
-          ],
-        };
+        results.push({
+          error: {
+            message: "not_found",
+            code: -32004,
+            data: { code: "not_found", httpStatus: 404, requestId: "req_fixture_not_found" },
+          },
+        });
+        continue;
       }
       const response = (await networkResponse(fixture, {
         ...request,
         url: restUrl.toString(),
-      })) as { status?: number; headers?: Record<string, string>; body?: unknown; error?: string };
+      })) as {
+        status?: number;
+        headers?: Record<string, string>;
+        body?: unknown;
+        error?: string;
+        delay?: number;
+      };
+      if (typeof response.delay === "number") maxDelay = Math.max(maxDelay, response.delay);
       if (response.error) return response;
       if ((response.status ?? 200) >= 400) {
         const problem = response.body as {
@@ -303,7 +308,12 @@ function trpcNetwork(network: Net): Net {
       }
       results.push({ result: { data: response.body } });
     }
-    return { status: 200, headers: { "content-type": "application/json" }, body: results };
+    return {
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: results,
+      ...(maxDelay > 0 ? { delay: maxDelay } : {}),
+    };
   };
   return { ...network, "GET */v1/trpc/*?*": handler, "POST */v1/trpc/*?*": handler };
 }

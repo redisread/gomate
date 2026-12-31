@@ -565,6 +565,7 @@ test("draw result survives a place detail visit and activity rows open public de
   const drawn = resultName(app);
   const drawnPlace = szPlaces().find((item) => item.name === drawn);
   expect(drawnPlace).toBeTruthy();
+  const beforeReturn = trpcCalls(app, "locations.list").length;
 
   await app.press("id:guest-result-view");
   await app.waitFor("id:place-name");
@@ -575,8 +576,10 @@ test("draw result survives a place detail visit and activity rows open public de
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-result-card");
   expect(resultName(app)).toBe(drawn);
+  await app.waitUntil(() => trpcCalls(app, "locations.list").length > beforeReturn);
 
-  await app.press("text:人最多的一场");
+  await app.waitFor("id:guest-activity-act-1");
+  await app.press("id:guest-activity-act-1");
   await app.waitFor("id:activity-title");
   expect(app.texts()).toContain("人最多的一场");
   expect(app.shows("id:guest-home")).toBe(false);
@@ -654,6 +657,12 @@ test("city switch reloads lists, clears the draw and expansion, and keeps the re
   // Two activities/places: no expand entry is shown.
   expect(app.shows("id:guest-activities-toggle")).toBe(false);
   expect(app.shows("id:guest-places-toggle")).toBe(false);
+  expect(trpcCalls(app, "locations.list").some((call) => call.input.cityId === "city-gz")).toBe(
+    true,
+  );
+  expect(trpcCalls(app, "activities.list").some((call) => call.input.cityId === "city-gz")).toBe(
+    true,
+  );
 
   // Draw once in Guangzhou: its recent list has no Guangzhou places yet, so
   // the fair note has no avoidance suffix.
@@ -712,6 +721,11 @@ test("login and register entries keep the guest path and land on D01", async () 
   await loginApp.waitFor("id:discover-summary");
   expect(loginApp.shows("id:guest-home")).toBe(false);
   expect(loginApp.texts()).toContain("广州 ⌄");
+  const d01Calls = trpcCalls(loginApp, "activities.list");
+  const d01Input = d01Calls[d01Calls.length - 1]?.input;
+  expect(d01Input?.cityId).toBe("city-gz");
+  expect(d01Input?.type).toBeUndefined();
+  expect(d01Input?.tagIds).toEqual([]);
   expect(loginApp.texts()).toContain("广州 · 2 个活动可加入");
 
   const registerApp = await launch("/", network, { width: 1280, height: 900 });
@@ -735,19 +749,47 @@ test("login and register entries keep the guest path and land on D01", async () 
 });
 
 test("loading states show copy and retries are independent for places and activities", async () => {
-  const failure = { status: 500, body: { code: "internal_error", status: 500 } };
+  const failure = { status: 500, body: { code: "internal_error", status: 500 }, delay: 120 };
+  let placeCalls = 0;
+  let activityCalls = 0;
   const app = await launch(
     "/",
     baseNetwork({
-      "GET */v1/locations?*": failure,
-      "GET */v1/activities?*": failure,
+      "GET */v1/locations?*": () => {
+        placeCalls++;
+        return placeCalls === 1
+          ? failure
+          : { status: 200, body: { items: [place("loc-1")], next_cursor: null } };
+      },
+      "GET */v1/activities?*": () => {
+        activityCalls++;
+        return activityCalls === 1
+          ? failure
+          : { status: 200, body: { items: [makeActivity()], next_cursor: null } };
+      },
     }),
   );
   await app.waitFor("id:guest-home");
+  expect(app.texts()).toContain("正在加载地点…");
+  expect(app.texts()).toContain("加载中…");
+  expect(app.accessibility("id:guest-draw-button")?.disabled).toBe(true);
   await app.waitFor("id:guest-places-error");
+  await app.waitFor("id:guest-activities-error");
   expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   expect(app.shows("id:guest-places-retry")).toBe(true);
   expect(app.shows("id:guest-activities-retry")).toBe(true);
+
+  await app.press("id:guest-places-retry");
+  await app.waitFor("id:guest-place-loc-1");
+  expect(placeCalls).toBe(2);
+  expect(activityCalls).toBe(1);
+  expect(app.shows("id:guest-activities-error")).toBe(true);
+
+  await app.press("id:guest-activities-retry");
+  await app.waitFor("id:guest-activity-act-1");
+  expect(activityCalls).toBe(2);
+  expect(app.shows("id:guest-places-error")).toBe(false);
+  expect(app.shows("id:guest-activities-error")).toBe(false);
 });
 
 test("empty cities show the specified copy without expand entries", async () => {

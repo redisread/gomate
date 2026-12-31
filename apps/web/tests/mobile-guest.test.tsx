@@ -9,6 +9,7 @@ import {
   OFF_CAMPAIGN_NOW,
   openTestApp,
   SESSION_USER,
+  trpcCalls,
   type Net,
 } from "./test-fixtures";
 
@@ -158,6 +159,12 @@ test("guest city switch and header login preserve discover filters", async () =>
   await app.press("id:guest-login");
   await signIn(app);
   await app.waitFor("id:activity-card-act-1");
+  const activityCalls = trpcCalls(app, "activities.list");
+  const activityInput = activityCalls[activityCalls.length - 1]?.input;
+  expect(activityInput?.cityId).toBe("city-gz");
+  expect(activityInput?.type).toBe("hiking");
+  expect(activityInput?.tagIds).toEqual(["tag-1"]);
+  expect(trpcCalls(app, "locations.list").length).toBe(0);
   expect(app.texts()).toContain("广州 · 1 个活动可加入");
   expect(app.texts()).toContain("筛选：徒步 · 古建");
 });
@@ -175,6 +182,12 @@ test("registration returns to places with the pending search and filters intact"
   await signIn(app);
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:guest-login")).toBe(false);
+  const locationCalls = trpcCalls(app, "locations.list");
+  const locationInput = locationCalls[locationCalls.length - 1]?.input;
+  expect(locationInput?.cityId).toBe("city-gz");
+  expect(locationInput?.q).toBe("南头");
+  expect(locationInput?.type).toBe("citywalk");
+  expect(locationInput?.hasOpen).toBe(true);
   expect(app.texts()).toContain("地点 · 城市好去处");
   expect(app.texts()).toContain("地点 loc-1");
 });
