@@ -9,7 +9,7 @@
 
 import { POSTER_COPY } from "../core/messages";
 
-export type PosterPlatform = "web" | "ios" | "android" | "macos" | "windows";
+export type PosterPlatform = "web" | "ios" | "android";
 
 export interface PosterArtifact {
   dataUrl: string;

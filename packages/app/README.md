@@ -1,6 +1,6 @@
 # @gomate/app
 
-`@gomate/app` 是 GoMate 的 NSH TSX 共享界面与业务流程包，由 Web、桌面端和移动端宿主复用。它只依赖 `@gomate/api-client`，不依赖任何 `apps/*` 源码、D1 类型或 Cloudflare bindings。
+`@gomate/app` 是 GoMate 的 NSH TSX 共享界面与业务流程包，由 Web 和移动端宿主复用。它只依赖 `@gomate/api-client`，不依赖任何 `apps/*` 源码、D1 类型或 Cloudflare bindings。
 
 ## 目录结构
 
@@ -18,11 +18,11 @@
 - `src/screens/`：按页面拆分的共享屏幕与 UI 原语（含 `AboutPage.tsx`、`PlacesScreen.tsx` 等）。
 - `src/stores/`：各页面与业务域的状态存储（`auth.ts`、`discover.ts`、`places.ts`、`sharing.ts` 等）。
 - `src/local/`：本地缓存与本地生命周期协调（`local-cache.ts`、`local-lifecycle.ts`）。
-- `src/local-store/`：Web、桌面端和移动端共用的本地存储、outbox 与同步抽象及契约测试（协议保护范围，改动需单独评审）。
+- `src/local-store/`：Web 和移动端共用的本地存储、outbox 与同步抽象及契约测试（协议保护范围，改动需单独评审）。
 
 ## 平台边界
 
-Web、桌面端和移动端宿主分别提供网络地址、运行时认证、存储和海报导出能力。共享包通过明确的宿主参数和 `@gomate/api-client` 调用业务 API，业务事实由后端裁决。
+Web 和移动端宿主分别提供网络地址、运行时认证、存储和海报导出能力。共享包通过明确的宿主参数和 `@gomate/api-client` 调用业务 API，业务事实由后端裁决。
 
 原生端当前使用应用内邮箱密码接口 `/v1/auth/native/sign-in` 与 `/v1/auth/native/sign-up`。旧的浏览器 OAuth `/login?oauth_query` 与 `/consent` 前端链路已下线，OAuth token 刷新与撤销仍由原生运行时直接调用 API。
 

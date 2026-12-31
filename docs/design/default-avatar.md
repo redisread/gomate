@@ -30,7 +30,7 @@
 - `packages/app/src/appearance/warm-ui.tsx`：`UserAvatar` 基于 NSH `<Avatar>`，以 `avatar_url` 或生成 URL 作为 `src`；`fallback` 保留暖色首字圆圈（按 `docs/design/warm-theme.md` 头像圆规则：普通用户 `bg-muted` + `text-foreground`，本人 `tone="self"` 为 `bg-primary` + `text-primary-foreground`）。图片加载失败或无 `user_id` 时显示首字。
 - 替换 4 处现行头像位：活动成员列表（h-8）、私聊会话行（h-10，群聊保留「群」字圆圈）、我的页资料卡（h-10，self）、宽屏侧栏账户区（h-8，self）。屏蔽列表已下线，历史位置不再计入现行 UI。尺寸沿用原样式。
 - 我的页 / 侧栏的本人头像：`userId = profile.user_id ?? session.id`，`avatarUrl = profile.avatar_url ?? session.image`。
-- Web 上 `apiOrigin()` 取页面源，`/v1` 由 Web Worker 代理到 API。桌面与手机默认使用 `https://api.gomate.live`，两个宿主的 `capabilities.network.hosts` 均允许该域名。
+- Web 上 `apiOrigin()` 取页面源，`/v1` 由 Web Worker 代理到 API。原生客户端默认使用 `https://api.gomate.live`，两个宿主的 `capabilities.network.hosts` 均允许该域名。
 
 ## 4. CSP
 

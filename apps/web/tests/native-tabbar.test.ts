@@ -57,7 +57,6 @@ test("shouldUseNativeTabBar is true only on real iOS hosts", () => {
   expect(shouldUseNativeTabBar({ os: "ios", version: "27.0" }, false)).toBe(false);
   expect(shouldUseNativeTabBar({ os: "android", version: "35" }, true)).toBe(false);
   expect(shouldUseNativeTabBar({ os: "web", version: "0.0" }, false)).toBe(false);
-  expect(shouldUseNativeTabBar({ os: "macos", version: "26.0" }, true)).toBe(false);
 });
 
 test("every tab has an SF Symbol for both states", () => {

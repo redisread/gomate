@@ -41,12 +41,10 @@ interface SetupOptions {
   clipboard?: boolean;
   share?: boolean;
   album?: boolean;
-  reveal?: boolean;
   mkdir?: (path: string, options?: { recursive?: boolean } | null) => Promise<void>;
   writeFile?: (path: string, data: Uint8Array) => Promise<void>;
   shareImpl?: (content: ShareContent) => Promise<ShareResult>;
   clipboardImpl?: (src: string) => Promise<void>;
-  revealImpl?: (path: string) => Promise<void>;
   albumImpl?: (dataUrl: string, fileName: string) => Promise<void>;
 }
 
@@ -56,7 +54,6 @@ function setup(platformOs: string, options: SetupOptions = {}) {
     writes: [] as { path: string; byteLength: number; firstBytes: number[] }[],
     shares: [] as ShareContent[],
     clipboardCalls: [] as string[],
-    revealCalls: [] as string[],
     albumCalls: [] as { dataUrl: string; fileName: string }[],
   };
   const deps: HostDeps = {
@@ -86,12 +83,6 @@ function setup(platformOs: string, options: SetupOptions = {}) {
     deps.clipboardWriteImage = async (src) => {
       log.clipboardCalls.push(src);
       if (options.clipboardImpl) await options.clipboardImpl(src);
-    };
-  }
-  if (options.reveal !== false) {
-    deps.revealPath = async (path) => {
-      log.revealCalls.push(path);
-      if (options.revealImpl) await options.revealImpl(path);
     };
   }
   if (options.album !== false) {
@@ -133,10 +124,6 @@ async function capabilitiesCase(): Promise<void> {
     { os: "ios", clipboard: false, expected: [true, true, false] },
     { os: "android", clipboard: true, expected: [true, true, false] },
     { os: "android", clipboard: false, expected: [true, true, false] },
-    { os: "macos", clipboard: true, expected: [true, true, true] },
-    { os: "macos", clipboard: false, expected: [true, true, false] },
-    { os: "windows", clipboard: true, expected: [true, false, true] },
-    { os: "windows", clipboard: false, expected: [true, false, false] },
     { os: "linux", clipboard: true, expected: [false, false, false] },
     { os: "web", clipboard: true, expected: [false, false, false] },
   ];
@@ -175,7 +162,6 @@ async function albumSaveCase(): Promise<void> {
       check(log.albumCalls[0]?.dataUrl === PNG_URL, `${os} album data url`);
       check(log.mkdirs.length === 0, `${os} save must not mkdir`);
       check(log.writes.length === 0, `${os} save must not write files`);
-      check(log.revealCalls.length === 0, `${os} save must not reveal`);
     }
   }
   const { host, log } = setup("ios", { album: false });
@@ -254,93 +240,8 @@ async function androidCopyCase(): Promise<void> {
   checkEqual(host.capabilities?.copy, false, "android copy capability false");
 }
 
-async function desktopSaveCase(): Promise<void> {
-  for (const os of ["macos", "windows"]) {
-    const { host, log } = setup(os);
-    const result = await host.save(artifact());
-    checkOk(result, `已保存到 ${EXPORT_PATH}`, `${os} save`);
-    checkEqual(log.mkdirs, [{ path: "/data/app/exports", recursive: true }], `${os} mkdir`);
-    checkEqual(
-      log.writes,
-      [{ path: EXPORT_PATH, byteLength: 8, firstBytes: [137, 80, 78, 71] }],
-      `${os} write`,
-    );
-    checkEqual(log.revealCalls, [EXPORT_PATH], `${os} reveal`);
-    checkEqual(log.albumCalls.length, 0, `${os} save must not use album`);
-  }
-  for (const os of ["macos", "windows"]) {
-    const { host, log } = setup(os, { reveal: false });
-    const result = await host.save(artifact());
-    checkOk(result, `已保存到 ${EXPORT_PATH}`, `${os} save without reveal`);
-    checkEqual(log.revealCalls.length, 0, `${os} reveal absent`);
-    checkEqual(log.writes.length, 1, `${os} save without reveal still writes`);
-  }
-  const { host: revealFailHost, log: revealFailLog } = setup("macos", {
-    revealImpl: async () => {
-      throw new Error("Finder unavailable");
-    },
-  });
-  const revealFail = await revealFailHost.save(artifact());
-  checkOk(revealFail, `已保存到 ${EXPORT_PATH}`, "save despite reveal failure");
-  checkEqual(revealFailLog.revealCalls.length, 1, "reveal attempted");
-
-  const winDir = "C:\\Users\\vic\\AppData\\Roaming\\GoMate";
-  const winFullPath = `${winDir}\\exports\\gomate-activity-act-1-poster.png`;
-  const { host: backslashHost, log: backslashLog } = setup("windows", { dataDir: winDir });
-  const backslashSave = await backslashHost.save(artifact());
-  checkOk(backslashSave, `已保存到 ${winFullPath}`, "windows backslash save");
-  checkEqual(
-    backslashLog.mkdirs,
-    [{ path: `${winDir}\\exports`, recursive: true }],
-    "windows backslash mkdir",
-  );
-  checkEqual(backslashLog.writes[0]?.path, winFullPath, "windows backslash write");
-  checkEqual(backslashLog.revealCalls, [winFullPath], "windows backslash reveal");
-}
-
-async function desktopCopyCase(): Promise<void> {
-  for (const os of ["macos", "windows"]) {
-    const { host, log } = setup(os);
-    const result = await host.copy(artifact());
-    checkOk(result, "已复制图片", `${os} copy`);
-    checkEqual(log.clipboardCalls, [PNG_URL], `${os} clipboard src`);
-  }
-  const { host, log } = setup("macos", { clipboard: false });
-  checkFail(await host.copy(artifact()), "当前设备不支持复制图片", "copy without dep");
-  checkEqual(log.clipboardCalls.length, 0, "copy without dep calls");
-  const { host: invalidHost, log: invalidLog } = setup("ios");
-  checkFail(
-    await invalidHost.copy(artifact({ dataUrl: "" })),
-    "海报图片无效，请重新生成",
-    "copy invalid data url",
-  );
-  checkEqual(invalidLog.clipboardCalls.length, 0, "invalid copy calls");
-  const copyErrors: { error: Error; message: string }[] = [
-    {
-      error: codedError("ERR_ACCESS_DENIED", "clipboard denied"),
-      message: "没有剪贴板权限，无法复制图片",
-    },
-    {
-      error: codedError("ERR_FEATURE_UNAVAILABLE_ON_PLATFORM", "unavailable"),
-      message: "当前设备不支持复制图片",
-    },
-    {
-      error: new Error("boom"),
-      message: "复制图片失败，请稍后重试",
-    },
-  ];
-  for (const row of copyErrors) {
-    const { host: errorHost } = setup("macos", {
-      clipboardImpl: async () => {
-        throw row.error;
-      },
-    });
-    checkFail(await errorHost.copy(artifact()), row.message, `copy error ${row.error.message}`);
-  }
-}
-
 async function shareCase(): Promise<void> {
-  for (const os of ["ios", "android", "macos"]) {
+  for (const os of ["ios", "android"]) {
     const { host, log } = setup(os);
     const result = await host.share(artifact(), "一起来南头古城散步");
     checkOk(result, undefined, `${os} share`);
@@ -351,13 +252,13 @@ async function shareCase(): Promise<void> {
     checkEqual(log.shares[0]?.files, [EXPORT_PATH], `${os} share files`);
     checkEqual(log.shares[0]?.text, "一起来南头古城散步", `${os} share text`);
   }
-  const { host, log } = setup("macos", {
+  const { host, log } = setup("ios", {
     shareImpl: async () => ({ action: "dismissed", target: null }),
   });
   checkOk(await host.share(artifact(), "文案"), undefined, "dismissed share");
   checkEqual(log.shares.length, 1, "dismissed share called");
 
-  const { host: emptyTextHost, log: emptyTextLog } = setup("macos");
+  const { host: emptyTextHost, log: emptyTextLog } = setup("ios");
   checkOk(await emptyTextHost.share(artifact(), ""), undefined, "empty text share");
   checkEqual(emptyTextLog.shares[0]?.files, [EXPORT_PATH], "empty text files");
   check(
@@ -365,22 +266,12 @@ async function shareCase(): Promise<void> {
     "empty text should be omitted from share content",
   );
 
-  const { host: slashHost, log: slashLog } = setup("macos", { dataDir: "/data/app/" });
+  const { host: slashHost, log: slashLog } = setup("ios", { dataDir: "/data/app/" });
   checkOk(await slashHost.share(artifact(), "文案"), undefined, "trailing slash share");
   checkEqual(slashLog.mkdirs, [{ path: "/data/app/exports", recursive: true }], "slash mkdir");
   checkEqual(slashLog.shares[0]?.files, [EXPORT_PATH], "slash share path");
 
-  const { host: windowsHost, log: windowsLog } = setup("windows");
-  checkFail(
-    await windowsHost.share(artifact(), "文案"),
-    "当前设备不支持系统分享",
-    "windows share disabled",
-  );
-  check(windowsLog.mkdirs.length === 0, "windows share must not mkdir");
-  check(windowsLog.writes.length === 0, "windows share must not write");
-  check(windowsLog.shares.length === 0, "windows share must not call share");
-
-  const { host: missingShareHost, log: missingShareLog } = setup("macos", { share: false });
+  const { host: missingShareHost, log: missingShareLog } = setup("ios", { share: false });
   checkFail(
     await missingShareHost.share(artifact(), "文案"),
     "当前设备不支持系统分享",
@@ -418,111 +309,16 @@ async function shareErrorCase(): Promise<void> {
       message: "分享海报失败，请稍后重试",
       callsShare: true,
     },
-    {
-      options: {
-        writeFile: async () => {
-          throw codedError("ERR_ACCESS_DENIED", "denied");
-        },
-      },
-      message: "没有权限读取海报文件，无法分享",
-      callsShare: false,
-    },
-    {
-      options: {
-        writeFile: async () => {
-          throw codedError("ENOSPC", "no space");
-        },
-      },
-      message: "存储空间不足，无法准备分享文件",
-      callsShare: false,
-    },
-    {
-      options: {
-        writeFile: async () => {
-          throw new Error("boom");
-        },
-      },
-      message: "准备分享文件失败，请稍后重试",
-      callsShare: false,
-    },
-    {
-      options: {
-        mkdir: async () => {
-          throw codedError("ENOSPC", "no space");
-        },
-      },
-      message: "存储空间不足，无法准备分享文件",
-      callsShare: false,
-    },
   ];
   for (const row of cases) {
-    const { host, log } = setup("macos", row.options);
+    const { host, log } = setup("ios", row.options);
     checkFail(await host.share(artifact(), "文案"), row.message, `share error ${row.message}`);
     checkEqual(log.shares.length, row.callsShare ? 1 : 0, `share error callsShare ${row.message}`);
   }
 }
 
-async function fileErrorCase(): Promise<void> {
-  const cases: { options: SetupOptions; message: string }[] = [
-    {
-      options: {
-        writeFile: async () => {
-          throw codedError("ENOSPC", "no space");
-        },
-      },
-      message: "存储空间不足，无法保存海报",
-    },
-    {
-      options: {
-        writeFile: async () => {
-          throw codedError("ERR_ACCESS_DENIED", "denied");
-        },
-      },
-      message: "没有权限保存海报，请检查系统设置",
-    },
-    {
-      options: {
-        mkdir: async () => {
-          throw codedError("ERR_ACCESS_DENIED", "denied");
-        },
-      },
-      message: "没有权限保存海报，请检查系统设置",
-    },
-    {
-      options: {
-        writeFile: async () => {
-          throw new Error("boom");
-        },
-      },
-      message: "保存海报失败，请检查存储空间后重试",
-    },
-  ];
-  for (const row of cases) {
-    const { host } = setup("macos", row.options);
-    checkFail(await host.save(artifact()), row.message, `save error ${row.message}`);
-  }
-
-  const { host: noDirHost, log: noDirLog } = setup("macos", { dataDir: null });
-  checkFail(
-    await noDirHost.save(artifact()),
-    "无法访问应用存储目录，请稍后重试",
-    "null dataDir save",
-  );
-  checkFail(
-    await noDirHost.share(artifact(), "文案"),
-    "无法访问应用存储目录，暂时无法分享海报",
-    "null dataDir share",
-  );
-  check(noDirLog.mkdirs.length === 0, "null dataDir must not mkdir");
-  check(noDirLog.writes.length === 0, "null dataDir must not write");
-  check(noDirLog.shares.length === 0, "null dataDir must not share");
-
-  const { host: emptyHost, log: emptyLog } = setup("macos");
-  checkFail(
-    await emptyHost.save(artifact({ bytes: new Uint8Array(0) })),
-    "海报图片无效，请重新生成",
-    "empty bytes save",
-  );
+async function shareInputErrorCase(): Promise<void> {
+  const { host: emptyHost, log: emptyLog } = setup("ios");
   checkFail(
     await emptyHost.share(artifact({ bytes: new Uint8Array(0) }), "文案"),
     "海报图片无效，请重新生成",
@@ -532,8 +328,7 @@ async function fileErrorCase(): Promise<void> {
   check(emptyLog.writes.length === 0, "empty bytes must not write");
 
   const big = artifact({ bytes: new Uint8Array(8 * 1024 * 1024 + 1) });
-  const { host: bigHost, log: bigLog } = setup("macos");
-  checkFail(await bigHost.save(big), "海报文件过大，无法保存或分享", "oversize save");
+  const { host: bigHost, log: bigLog } = setup("ios");
   checkFail(await bigHost.share(big, "文案"), "海报文件过大，无法保存或分享", "oversize share");
   check(bigLog.mkdirs.length === 0, "oversize must not mkdir");
   check(bigLog.writes.length === 0, "oversize must not write");
@@ -561,11 +356,9 @@ function posterExportShowcase() {
       ["album save", albumSaveCase],
       ["album errors", albumErrorCase],
       ["android copy disabled", androidCopyCase],
-      ["desktop save", desktopSaveCase],
-      ["desktop copy", desktopCopyCase],
       ["share", shareCase],
       ["share errors", shareErrorCase],
-      ["file errors and limits", fileErrorCase],
+      ["share input errors", shareInputErrorCase],
       ["unsupported platform", unsupportedPlatformCase],
     ];
     for (const [name, run] of cases) {

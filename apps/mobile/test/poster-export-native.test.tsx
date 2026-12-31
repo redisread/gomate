@@ -4,8 +4,8 @@ import { openDeterministic as open } from "../test-fixtures";
 /**
  * Native export host matrix (#64), run offline against injected fake deps:
  * capabilities per platform, photo album save and filename sanitization,
- * desktop file save with Finder/Explorer reveal, share sheet over
- * `${dataDir}/exports`, clipboard copy, error mapping and size limits.
+ * share sheet over `${dataDir}/exports`, clipboard copy, error mapping and
+ * size limits.
  */
 
 const FIXTURE = "./fixtures/poster-export-native-showcase.tsx";
@@ -22,6 +22,6 @@ test("native poster export host handles every platform, file name and failure", 
   const raw = app.texts().find((text) => text.includes('"done":true'));
   const parsed = JSON.parse(raw ?? "{}") as ShowcaseOutput;
   expect(parsed.done).toBe(true);
-  expect(parsed.total).toBe(10);
+  expect(parsed.total).toBe(8);
   expect(parsed.failures).toEqual([]);
 });

@@ -2,8 +2,7 @@
 //! platform's credential store, never in a file, `localStorage` or NSH
 //! storage:
 //!
-//! - iOS and macOS: Keychain generic password (`security-framework`)
-//! - Windows: Credential Manager generic credential (`CredWriteW` / `CredReadW`)
+//! - iOS: Keychain generic password (`security-framework`)
 //! - Android: Android Keystore-backed store (`android-native-keyring-store`)
 //!
 //! Access tokens stay in memory on the TypeScript side; only the refresh
@@ -173,7 +172,7 @@ fn check_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
 mod keychain {
     use super::check_key;
     use crate::SERVICE;
@@ -213,116 +212,6 @@ mod keychain {
                 "SecureStore: keychain delete failed ({})",
                 err.code()
             )),
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
-mod keychain {
-    use super::check_key;
-    use crate::SERVICE;
-    use std::ptr::null_mut;
-    use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
-    use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
-        CredReadW, CredWriteW,
-    };
-
-    fn target_name(key: &str) -> Result<Vec<u16>, String> {
-        check_key(key)?;
-        let mut name: Vec<u16> = format!("{SERVICE}:{key}").encode_utf16().collect();
-        if name.len() >= 2560 {
-            return Err("SecureStore: key is too long".to_string());
-        }
-        name.push(0);
-        Ok(name)
-    }
-
-    pub fn get(key: &str) -> Result<Option<String>, String> {
-        let target = target_name(key)?;
-        let mut credential: *mut CREDENTIALW = null_mut();
-        // SAFETY: `target` is NUL-terminated and lives through the call; on
-        // success Windows allocates `credential`, released with `CredFree`.
-        let ok = unsafe {
-            CredReadW(
-                target.as_ptr(),
-                CRED_TYPE_GENERIC,
-                0,
-                &mut credential as *mut *mut CREDENTIALW,
-            )
-        };
-        if ok == 0 {
-            // SAFETY: no arguments; reads the calling thread's last error.
-            let code = unsafe { GetLastError() };
-            if code == ERROR_NOT_FOUND {
-                return Ok(None);
-            }
-            return Err(format!("SecureStore: credential read failed ({code})"));
-        }
-        if credential.is_null() {
-            return Err("SecureStore: credential read returned no data".to_string());
-        }
-        // SAFETY: `credential` was allocated by `CredReadW` and is non-null.
-        let blob = unsafe {
-            let cred = &*credential;
-            let blob = if cred.CredentialBlobSize == 0 || cred.CredentialBlob.is_null() {
-                Vec::new()
-            } else {
-                std::slice::from_raw_parts(cred.CredentialBlob, cred.CredentialBlobSize as usize)
-                    .to_vec()
-            };
-            CredFree(credential as *const _);
-            blob
-        };
-        String::from_utf8(blob)
-            .map(Some)
-            .map_err(|_| "SecureStore: stored value is not UTF-8".to_string())
-    }
-
-    pub fn set(key: &str, value: &str) -> Result<(), String> {
-        let mut target = target_name(key)?;
-        let mut user: Vec<u16> = "gomate".encode_utf16().chain(std::iter::once(0)).collect();
-        let mut blob = value.as_bytes().to_vec();
-        let size =
-            u32::try_from(blob.len()).map_err(|_| "SecureStore: value is too long".to_string())?;
-        let credential = CREDENTIALW {
-            Flags: 0,
-            Type: CRED_TYPE_GENERIC,
-            TargetName: target.as_mut_ptr(),
-            Comment: null_mut(),
-            LastWritten: Default::default(),
-            CredentialBlobSize: size,
-            CredentialBlob: blob.as_mut_ptr(),
-            Persist: CRED_PERSIST_LOCAL_MACHINE,
-            AttributeCount: 0,
-            Attributes: null_mut(),
-            TargetAlias: null_mut(),
-            UserName: user.as_mut_ptr(),
-        };
-        // SAFETY: every pointer in `credential` points to a live local buffer
-        // for the duration of the call; `CredWriteW` copies the data.
-        let ok = unsafe { CredWriteW(&credential, 0) };
-        if ok == 0 {
-            // SAFETY: reads the calling thread's last error.
-            let code = unsafe { GetLastError() };
-            return Err(format!("SecureStore: credential write failed ({code})"));
-        }
-        Ok(())
-    }
-
-    pub fn delete(key: &str) -> Result<(), String> {
-        let target = target_name(key)?;
-        // SAFETY: `target` is NUL-terminated and lives through the call.
-        let ok = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
-        if ok != 0 {
-            return Ok(());
-        }
-        // SAFETY: reads the calling thread's last error.
-        let code = unsafe { GetLastError() };
-        if code == ERROR_NOT_FOUND {
-            Ok(())
-        } else {
-            Err(format!("SecureStore: credential delete failed ({code})"))
         }
     }
 }
@@ -373,10 +262,9 @@ mod keychain {
 }
 
 #[cfg(not(any(
-    target_os = "macos",
     target_os = "ios",
-    target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    all(test, target_os = "macos")
 )))]
 mod keychain {
     use super::check_key;
@@ -410,7 +298,7 @@ mod tests {
         assert!(check_key("bad\nkey").is_err());
     }
 
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
     #[test]
     fn keychain_roundtrip_missing_and_idempotent_delete() {
         // A per-run account so parallel runs or earlier failures never collide.

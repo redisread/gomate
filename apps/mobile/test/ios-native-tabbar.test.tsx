@@ -6,7 +6,7 @@ import { isHeadless, pressTab } from "./native-tab-support";
 /**
  * Task #92: the narrow shell's bottom tab bar becomes the native
  * `nsh/mobile` `TabBar` (UITabBar, Liquid Glass on iOS 26+) on real iOS hosts;
- * the Web, desktop and headless hosts keep the self-drawn `bottom-nav`.
+ * the Web and headless hosts keep the self-drawn `bottom-nav`.
  *
  * Dual-mode like `ios-simulator-screenshots.test.tsx`: headless `nsh test`
  * skips the captures and asserts the self-drawn bar; `nsh test --target ios

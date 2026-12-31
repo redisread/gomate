@@ -1,5 +1,5 @@
 /**
- * Host runtime injected by native shells (iOS / Android / desktop).
+ * Host runtime injected by the mobile native shell (iOS / Android).
  *
  * On the Web no runtime is set: requests go to the page's own origin with the
  * session cookie (`api.ts` keeps that path unchanged). A native host passes an

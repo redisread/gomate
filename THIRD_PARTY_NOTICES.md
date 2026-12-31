@@ -29,13 +29,12 @@ GoMate 使用的第三方依赖保留各自上游项目的版权与许可证。�
 | `objc2-foundation` | `0.3.2` | MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
 | `objc2-photos` | `0.3.2` | Zlib / Apache-2.0 / MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
 | `objc2-ui-kit` | `0.3.2` | Zlib / Apache-2.0 / MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
-| `windows-sys` | `0.101` | MIT / Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 | `keyring-core` | `1` | MIT / Apache-2.0 | [open-source-cooperative/keyring-core](https://github.com/open-source-cooperative/keyring-core) |
 | `android-native-keyring-store` | `2` | MIT / Apache-2.0 | [open-source-cooperative/android-native-keyring-store](https://github.com/open-source-cooperative/android-native-keyring-store) |
 | `ndk-context` | `0.1.1` | MIT / Apache-2.0 | [rust-windowing/android-ndk-rs](https://github.com/rust-windowing/android-ndk-rs) |
 | `nsh-platform-android` | `0.11.1` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
 
-`security-framework`、`objc2-*`、`windows-sys`、`keyring-core`、`android-native-keyring-store` 和 `nsh-platform-android` 只在对应平台构建时启用。许可证版本以上游包和当前锁文件为准。
+`security-framework`、`objc2-*`、`keyring-core`、`android-native-keyring-store` 和 `nsh-platform-android` 只在对应平台构建时启用。许可证版本以上游包和当前锁文件为准。
 
 ## 开发与构建依赖
 

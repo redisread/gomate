@@ -8,11 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "turbo run typecheck --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "lint": "turbo run lint --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "test": "turbo run test --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "build": "turbo run build --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "typecheck": "turbo run typecheck --filter=\"!@gomate/mobile\"",
+    "lint": "turbo run lint --filter=\"!@gomate/mobile\"",
+    "test": "turbo run test --filter=\"!@gomate/mobile\"",
+    "build": "turbo run build --filter=\"!@gomate/mobile\"",
+    "openapi:check": "turbo run openapi:check --filter=\"!@gomate/mobile\"",
     "knip": "knip --no-config-hints",
     "fmt": "dprint fmt",
     "fmt:check": "dprint check",

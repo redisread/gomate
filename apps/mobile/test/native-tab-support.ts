@@ -6,7 +6,7 @@ import type { App } from "nsh/test";
  * On a real iOS host the narrow shell renders `nsh/mobile`'s native
  * `TabBar` (`UITabBar`): its items live in UIKit views that have no testIDs
  * and do not appear in the app's accessibility tree, so the simulator driver
- * taps the bar's layout at the tab's slot. Headless runs (and the Web/desktop
+ * taps the bar's layout at the tab's slot. Headless runs (and the Web
  * hosts) keep the self-drawn `bottom-nav`, whose items are `id:nav-<key>` with
  * `accessibilityState.selected`.
  */

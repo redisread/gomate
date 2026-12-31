@@ -6,8 +6,8 @@ import { Share } from "nsh-extra";
 import { GoMateNativeApp, createNativePosterExportHost } from "@gomate/app/native";
 import type { MapLauncherHost, NativeMapProvider } from "@gomate/app/places";
 
-// Same shared flow as the desktop host; the keychain nshm owns the refresh
-// token and the shared app renders the in-app login page.
+// The keychain nshm owns the refresh token and the shared app renders the
+// in-app login page.
 const secureStore = {
   get: (key: string) => SecureStore.get(key),
   set: (key: string, value: string) => SecureStore.set(key, value),

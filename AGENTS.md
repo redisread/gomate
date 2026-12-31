@@ -16,8 +16,8 @@
 
 ## 工作区约定
 
-- 包归属：`apps/api`（Hono Worker）、`apps/web` / `apps/desktop` / `apps/mobile`（宿主与平台 adapter）、`packages/app`（共享 NSH TSX 界面与流程）、`packages/api-client`（OpenAPI 快照、生成类型与薄 HTTP 客户端）。
-- 依赖方向：三个客户端入口 → `packages/app`、`packages/api-client`；`packages/app` → `packages/api-client`。客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
+- 包归属：`apps/api`（Hono Worker）、`apps/web` / `apps/mobile`（宿主与平台 adapter）、`packages/app`（共享 NSH TSX 界面与流程）、`packages/api-client`（OpenAPI 快照、生成类型与薄 HTTP 客户端）。
+- 依赖方向：`apps/web` 与 `apps/mobile` 两个客户端入口 → `packages/app`、`packages/api-client`；`packages/app` → `packages/api-client`。客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
 - 界面按「是否平台相关」分目录，不按端分目录；不要为某一端复制 UI。
 - 分享海报渲染器是冻结区（任务 #85）：固定暖色「号外头版」品牌样式，不读运行时主题/深色/圣诞换色，不在 `poster-layout.ts` / `poster-canvas.ts` / `poster-dialog.tsx` 新增平台或主题分支；新平台只改 `poster-export-*.ts` 适配层；新视觉/布局需求先评审。改动前先读 `docs/design/share-poster.md`，并同步更新 golden 快照。
 - 契约先行：接口变更同步更新 `packages/api-client/contract/openapi.json`、客户端与共享夹具；由后端 schema 导出，不手改生成类型、不依赖后端源码。
@@ -32,7 +32,7 @@
 ## 构建与任务图（Turborepo）
 
 - 根脚本 `pnpm typecheck / lint / test / build / openapi:check` 都经 `turbo run` 执行，任务图与 `inputs`/`outputs` 声明在根 `turbo.json`。新增任务或包脚本时同步在 `turbo.json` 声明；跨包输入（如 `packages/app/**`、`packages/api-client/**`、契约快照）必须写进相关任务的 `inputs`，文档改动（`**/*.md`）不计入缓存输入。
-- `apps/desktop`、`apps/mobile` 只由 `native` job 的 `nsh check` / `nsh test` 覆盖，根脚本用 `--filter` 排除，不进 workspace 的 turbo 任务图。
+- `apps/mobile` 只由 `native` job 的 `nsh check` / `nsh test` 覆盖，根脚本用 `--filter` 排除，不进 workspace 的 turbo 任务图。
 - CI 的 `workspace` job 在 PR 上用 `turbo run … --filter=...[base]` 只跑受影响包及其依赖方（push 到 main 全量），任务结果从 `.turbo/cache` 恢复（actions/cache）；纯文档改动不运行 workspace 的 typecheck/lint/test/build 任务（OpenAPI 快照检查仍照常执行）。`@gomate/web` 的 nsh 任务需要 `PATH` 里的 `nsh` 与 `HOME` 下的 `~/.nsh`（见 `turbo.json` 的 `globalPassThroughEnv`）。
 - 本地缓存默认在仓库根 `.turbo/cache`（已 gitignore）；跨 worktree 共享可设 `TURBO_CACHE_DIR`（例如 `export TURBO_CACHE_DIR="$HOME/.cache/gomate-turbo"`）。
 
@@ -43,7 +43,7 @@
 
 ## 原生构建与 Rust 工具链
 
-- 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native` 的 `cargo test|build|check|fmt`，以及 `apps/desktop`、`apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。
+- 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native` 的 `cargo test|build|check|fmt`，以及 `apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。
 - 安装（每台开发机一次，不需要 sudo）：`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`，然后确认 `cargo -V` 输出包含 `huacnlee/cargo`。安装器会把 `~/.cargo/bin/cargo` 换成 fork（原 rustup 入口备份为 `cargo.rustup`）、关闭 rustup 自动自更新并安装守护（macOS LaunchAgent `com.github.huacnlee.cargo-guard`）；`cargo +nightly`、`rust-toolchain.toml`、`cargo fmt` 与 rustup 管理的 `rustc` / `rustfmt` 照常可用。卸载：`sh install.sh --uninstall`。
 - 升级到最新版：重跑同一条安装命令（`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`）即可原子替换为最新 release（`cargo.rustup` 备份不动，守护改为指向新二进制），之后 `cargo -V` 末尾的 `huacnlee/cargo <版本>` 应与 [releases](https://github.com/huacnlee/cargo/releases) 最新 tag 一致。建议本机保持最新（例如 `v0.103.0-4` 修复了多个项目并行编译时共享依赖互斥、严重拖慢编译的问题）；共享构建机上更新前先确认没有正在进行的 cargo 构建（无 `/tmp/gomate-mac.lock`）。
 - CI 的 `native (macos-arm64)` job 是一次性 runner，保持官方 rustup Cargo；Rust 编译用 sccache（GitHub Actions 缓存后端）加 `~/.nsh`（`nshms`、`builds`）与 cargo registry 缓存复用，并把 nsh 的 Cargo 目标目录（`apps/*/.nsh/rust`、`apps/*/target`、`ext/gomate-native/target`）打成单个 `nsh-target-cache.tar.zst` 归档按精确 key 缓存（key 含 rustc/nsh 版本及全部 Rust 输入，Rust 源码或配置变化会 miss 并完整重建；恢复时先 touch 生成的 `.nsh/rust` 再 touch target 文件，让 Cargo 认为产物新于输入）。`nsh check` / `nsh test` 若改写了受跟踪文件（如 `apps/*/nsh.lock`），CI 会失败并要求提交解析后的锁文件。

@@ -10,7 +10,6 @@ gomate/
 │   ├── api/       # Workers + Hono API、D1 迁移、领域模块与测试
 │   ├── web/       # NSH Web、Workers Static Assets、同源 API 与地图代理
 │   ├── mobile/    # NSH iOS / Android 宿主
-│   └── desktop/   # 桌面宿主，源码保留，CI 与发布暂停
 ├── packages/
 │   ├── app/       # 共享 TSX 界面与流程
 │   └── api-client/# OpenAPI 快照、生成类型与 HTTP transport

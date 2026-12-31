@@ -9,7 +9,7 @@
  *   PNG (stripping EXIF/GPS/text metadata in the client, not only for large
  *   files). NSH's `OffscreenCanvas.convertToBlob` currently encodes PNG only
  *   (nsh-core 0.10.1 `ImageFormat`), so the prepared upload is PNG;
- * - on NSH's native hosts (iOS, Android, desktop), uploads the picker's bytes
+ * - on NSH's native hosts (iOS, Android), uploads the picker's bytes
  *   as they are. There `drawImage` loads the image asynchronously and a
  *   `convertToBlob` right after renders an empty (fully transparent) canvas,
  *   so the browser canvas path cannot be used; the native picker has already

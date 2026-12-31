@@ -4,7 +4,7 @@ import type { PosterExportHost } from "../poster/poster-export";
 import type { MapLauncherHost } from "../places/map-launcher";
 import type { AppRuntime } from "./runtime";
 
-export type PlatformOs = "web" | "ios" | "android" | "macos" | "windows";
+export type PlatformOs = "web" | "ios" | "android";
 
 /**
  * The single host boundary for the shared app. Adapters create this once and

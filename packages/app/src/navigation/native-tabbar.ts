@@ -1,8 +1,8 @@
 /**
  * iOS native bottom tab bar (#92 prototype): pure decisions shared by the
  * narrow shell and its tests. `ShellScreen` maps the data here onto
- * `nsh/mobile`'s `TabBar` / `Icon` only on real iOS hosts; the Web, desktop
- * and headless test hosts keep the self-drawn `bottom-nav`.
+ * `nsh/mobile`'s `TabBar` / `Icon` only on real iOS hosts; the Web and
+ * headless test hosts keep the self-drawn `bottom-nav`.
  */
 
 import type { Route } from "./routes";
@@ -54,7 +54,7 @@ export function isTabRootRoute(route: Route): boolean {
 /**
  * Whether the narrow shell should render the native `TabBar` here.
  *
- * Only iOS hosts that render it: the Web and desktop hosts have no system
+ * Only real iOS hosts render it: Web and headless hosts keep the self-drawn
  * tab bar, and `nsh test`'s headless runner reports itself as iOS with
  * version `0.0` while its `TabBar` draws nothing. Keeping the self-drawn bar
  * there keeps the existing Web/headless tests and testIDs unchanged.
