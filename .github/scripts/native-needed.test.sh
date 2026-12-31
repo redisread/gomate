@@ -49,63 +49,59 @@ run_case() {
   check "$name" "$expected" "$got"
 }
 
-run_case "pull_request: docs-only skips native" false pull_request 7 "" "" \
-  $'README.md\ndocs/ci.md\n' 0
+run_case "pull_request: markdown-only skips native and Rust" "false false" pull_request 7 "" "" \
+  $'README.md\napps/mobile/README.md\npackages/app/README.md\n' 0
+run_case "pull_request: web-only skips native and Rust" "false false" pull_request 7 "" "" \
+  $'apps/web/App.tsx\n' 0
+run_case "pull_request: API and api-client-only skip native" "false false" pull_request 7 "" "" \
+  $'apps/api/src/http/app.ts\npackages/api-client/src/client.ts\n' 0
+run_case "pull_request: ordinary shared app TS skips native" "false false" pull_request 7 "" "" \
+  $'packages/app/src/screens/DiscoverScreen.tsx\n' 0
+run_case "pull_request: mobile TS runs native but skips Rust" "true false" pull_request 7 "" "" \
+  $'apps/mobile/App.tsx\n' 0
+run_case "pull_request: mobile README skips both" "false false" pull_request 7 "" "" \
+  $'apps/mobile/README.md\n' 0
+run_case "pull_request: native bridge TS runs native but skips Rust" "true false" pull_request 7 "" "" \
+  $'packages/app/src/poster/poster-export-native.ts\n' 0
+run_case "pull_request: Rust extension runs native and Rust" "true true" pull_request 7 "" "" \
+  $'ext/gomate-native/src/lib.rs\n' 0
+run_case "pull_request: mobile NSH config runs native and Rust" "true true" pull_request 7 "" "" \
+  $'apps/mobile/nsh.json\n' 0
+run_case "pull_request: root dependency runs native but skips Rust" "true false" pull_request 7 "" "" \
+  $'pnpm-lock.yaml\n' 0
+run_case "pull_request: setup action runs native and Rust" "true true" pull_request 7 "" "" \
+  $'.github/actions/setup-native-rust/action.yml\n' 0
+run_case "pull_request: CI workflow runs native and Rust" "true true" pull_request 7 "" "" \
+  $'.github/workflows/ci.yml\n' 0
+run_case "pull_request: native script runs native and Rust" "true true" pull_request 7 "" "" \
+  $'.github/scripts/native-needed.sh\n' 0
+run_case "pull_request: release workflow-only skips native" "false false" pull_request 7 "" "" \
+  $'.github/workflows/release.yml\n.github/scripts/release.mjs\n' 0
+run_case "pull_request: empty file list runs both conservatively" "true true" pull_request 7 "" "" \
+  '' 0
+run_case "pull_request: API failure runs both conservatively" "true true" pull_request 7 "" "" \
+  '' 1
+run_case "pull_request: API failure with partial output runs both" "true true" pull_request 7 "" "" \
+  $'README.md\n' 1
+
 case "$(cat "$tmp/log")" in
   *"pulls/7/files"*) check "pull_request: reads the PR files API" yes yes ;;
   *) check "pull_request: reads the PR files API" yes no ;;
 esac
 
-run_case "pull_request: web-only skips native" false pull_request 7 "" "" \
-  $'README.md\napps/web/App.tsx\n' 0
-
-run_case "pull_request: API-only skips native" false pull_request 7 "" "" \
-  $'apps/api/src/http/app.ts\napps/api/tests/health.test.ts\n' 0
-
-run_case "pull_request: release workflow-only skips native" false pull_request 7 "" "" \
-  $'.github/workflows/release.yml\n.github/scripts/release.mjs\n' 0
-
-run_case "pull_request: shared native action runs native" true pull_request 7 "" "" \
-  $'.github/actions/setup-native-rust/action.yml\n' 0
-
-run_case "pull_request: NSH version change runs native" true pull_request 7 "" "" \
-  $'.nsh_version\n' 0
-
-run_case "pull_request: mobile change runs native" true pull_request 7 "" "" \
-  $'apps/mobile/App.tsx\n' 0
-
-run_case "pull_request: shared app change runs native" true pull_request 7 "" "" \
-  $'packages/app/src/App.tsx\n' 0
-
-run_case "pull_request: API client change runs native" true pull_request 7 "" "" \
-  $'packages/api-client/src/client.ts\n' 0
-
-run_case "pull_request: root dependency change runs native" true pull_request 7 "" "" \
-  $'pnpm-lock.yaml\n' 0
-
-run_case "pull_request: empty file list runs native" true pull_request 7 "" "" \
-  '' 0
-
-run_case "pull_request: API failure runs native" true pull_request 7 "" "" \
-  '' 1
-
-run_case "pull_request: API failure with partial output runs native" true pull_request 7 "" "" \
-  $'docs/ci.md\n' 1
-
-run_case "push: compare docs-only skips native" false push "" abc123 def456 \
+run_case "push: markdown-only skips both" "false false" push "" abc123 def456 \
   $'docs/design.md\nCHANGELOG.md\n' 0
 case "$(cat "$tmp/log")" in
   *"compare/abc123...def456"*) check "push: reads the compare API" yes yes ;;
   *) check "push: reads the compare API" yes no ;;
 esac
-
-run_case "push: compare mixed change runs native" true push "" abc123 def456 \
-  $'docs/design.md\n.github/workflows/ci.yml\n' 0
-
-run_case "push: compare API failure runs native" true push "" abc123 def456 \
+run_case "push: compare mixed native TS runs native only" "true false" push "" abc123 def456 \
+  $'docs/design.md\napps/mobile/App.tsx\n' 0
+run_case "push: compare Rust change runs both" "true true" push "" abc123 def456 \
+  $'docs/design.md\next/gomate-native/Cargo.toml\n' 0
+run_case "push: compare API failure runs both" "true true" push "" abc123 def456 \
   '' 1
-
-run_case "push: all-zero before runs native without API" true push "" \
+run_case "push: all-zero before runs both without API" "true true" push "" \
   0000000000000000000000000000000000000000 def456 $'docs/design.md\n' 0
 if [ -s "$tmp/log" ]; then
   check "push: all-zero before does not call the API" empty log
@@ -113,7 +109,7 @@ else
   check "push: all-zero before does not call the API" empty empty
 fi
 
-run_case "unknown event runs native" true workflow_dispatch "" "" "" '' 0
+run_case "unknown event runs both conservatively" "true true" workflow_dispatch "" "" "" '' 0
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

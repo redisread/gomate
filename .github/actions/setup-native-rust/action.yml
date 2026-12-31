@@ -104,13 +104,19 @@ runs:
       with:
         path: nsh-target-cache.tar.zst
         key: ${{ inputs.target-cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.nsh_version', '.github/actions/setup-native-rust/action.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
+        restore-keys: |
+          ${{ inputs.target-cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
     - name: Restore native build targets
       shell: bash
       run: |
         set -euo pipefail
-        while IFS= read -r -d '' file; do
-          touch -t 200001010000 "$file"
-        done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
+        if [[ "${{ steps.target-cache.outputs.cache-hit }}" == "true" ]]; then
+          while IFS= read -r -d '' file; do
+            touch -t 200001010000 "$file"
+          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
+        else
+          echo "No exact native target cache hit; preserving checkout mtimes for Cargo."
+        fi
         if [[ ! -f nsh-target-cache.tar.zst ]]; then
           echo "No cached native build targets"
           exit 0
