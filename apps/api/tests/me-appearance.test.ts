@@ -13,6 +13,7 @@ import {
   uniqueIp,
   web,
 } from "./helpers";
+import { readTrpc, trpcData, trpcGet, trpcPost, trpcProblem } from "./trpc-test-helpers";
 
 const DEFAULT_APPEARANCE = {
   theme: "warm",
@@ -21,11 +22,11 @@ const DEFAULT_APPEARANCE = {
 };
 
 function patchWeb(cookie: string, body: Record<string, unknown>): Promise<Response> {
-  return web("/v1/me", {
-    method: "PATCH",
-    headers: { "content-type": "application/json", origin: APP_ORIGIN, cookie },
-    body: JSON.stringify(body),
-  });
+  return trpcPost(web, "me.patch", body, { origin: APP_ORIGIN, cookie });
+}
+
+async function trpcBody<T>(response: Response): Promise<T> {
+  return trpcData<T>(await readTrpc(response));
 }
 
 let badCase = 0;
@@ -40,9 +41,9 @@ async function rawExtra(userId: string): Promise<string | null> {
 describe("GET/PATCH /v1/me appearance", () => {
   it("returns default appearance for a new user without writing users.extra", async () => {
     const user = await signUpWeb("appearance-default@example.com");
-    const res = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
+    const res = await trpcGet(web, "me.get", null, { cookie: cookieHeader(user.cookieJar) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ appearance: DEFAULT_APPEARANCE });
+    expect(await trpcBody(res)).toMatchObject({ appearance: DEFAULT_APPEARANCE });
     expect(await rawExtra(user.userId)).toBe("{}");
   });
 
@@ -54,15 +55,15 @@ describe("GET/PATCH /v1/me appearance", () => {
       appearance: { theme: "forest", mode: "dark", festive_decorations: false },
     });
     expect(first.status).toBe(200);
-    const firstBody = (await first.json()) as { appearance: Record<string, unknown> };
+    const firstBody = await trpcBody<{ appearance: Record<string, unknown> }>(first);
     expect(firstBody.appearance).toEqual({
       theme: "forest",
       mode: "dark",
       festive_decorations: false,
     });
 
-    const me = await web("/v1/me", { headers: { cookie } });
-    expect(await me.json()).toMatchObject({
+    const me = await trpcGet(web, "me.get", null, { cookie });
+    expect(await trpcBody(me)).toMatchObject({
       appearance: { theme: "forest", mode: "dark", festive_decorations: false },
     });
 
@@ -71,14 +72,14 @@ describe("GET/PATCH /v1/me appearance", () => {
       appearance: { theme: "sea", mode: "light", festive_decorations: true },
     });
     expect(second.status).toBe(200);
-    expect(await second.json()).toMatchObject({
+    expect(await trpcBody(second)).toMatchObject({
       appearance: { theme: "sea", mode: "light", festive_decorations: true },
     });
 
     // A profile patch without appearance keeps the stored appearance.
     const profileOnly = await patchWeb(cookie, { nickname: "  小海  " });
     expect(profileOnly.status).toBe(200);
-    expect(await profileOnly.json()).toMatchObject({
+    expect(await trpcBody(profileOnly)).toMatchObject({
       nickname: "小海",
       appearance: { theme: "sea", mode: "light", festive_decorations: true },
     });
@@ -89,7 +90,7 @@ describe("GET/PATCH /v1/me appearance", () => {
       appearance: { theme: "sakura", mode: "system", festive_decorations: false },
     });
     expect(combined.status).toBe(200);
-    expect(await combined.json()).toMatchObject({
+    expect(await trpcBody(combined)).toMatchObject({
       nickname: "小海",
       bio: "喜欢海边",
       appearance: { theme: "sakura", mode: "system", festive_decorations: false },
@@ -129,8 +130,11 @@ describe("GET/PATCH /v1/me appearance", () => {
     const cookie = cookieHeader(user.cookieJar);
     const res = await patchWeb(cookie, body as Record<string, unknown>);
     expect(res.status).toBe(400);
-    expect(res.headers.get("content-type")).toContain("application/problem+json");
-    expect(((await res.json()) as { code: string }).code).toBe("validation_failed");
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(trpcProblem(await readTrpc(res))).toMatchObject({
+      code: "validation_failed",
+      httpStatus: 400,
+    });
     expect(await rawExtra(user.userId)).toBe("{}");
   });
 
@@ -180,9 +184,9 @@ describe("GET/PATCH /v1/me appearance", () => {
       await testEnv.DB.prepare("UPDATE users SET extra = ? WHERE id = ?")
         .bind(raw, user.userId)
         .run();
-      const res = await web("/v1/me", { headers: { cookie } });
+      const res = await trpcGet(web, "me.get", null, { cookie });
       expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ appearance: expected });
+      expect(await trpcBody(res)).toMatchObject({ appearance: expected });
     }
   });
 
@@ -209,36 +213,35 @@ describe("GET/PATCH /v1/me appearance", () => {
     );
     expect(signIn.status).toBe(200);
     mergeCookies(jar, signIn);
-    const me = await web("/v1/me", { headers: { cookie: cookieHeader(jar) } });
+    const me = await trpcGet(web, "me.get", null, { cookie: cookieHeader(jar) });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({
+    expect(await trpcBody(me)).toMatchObject({
       appearance: { theme: "forest", mode: "dark", festive_decorations: false },
     });
   });
 
   it("reads and writes appearance on the bearer path and in shared Me DTO endpoints", async () => {
     const user = await createBearerUser("appearance-bearer@example.com", "Bearer");
-    const patched = await api("/v1/me", {
-      method: "PATCH",
-      headers: { ...bearer(user.token), "content-type": "application/json" },
-      body: JSON.stringify({
-        appearance: { theme: "sakura", mode: "light", festive_decorations: false },
-      }),
-    });
+    const patched = await trpcPost(
+      api,
+      "me.patch",
+      { appearance: { theme: "sakura", mode: "light", festive_decorations: false } },
+      bearer(user.token),
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({
+    expect(await trpcBody(patched)).toMatchObject({
       appearance: { theme: "sakura", mode: "light", festive_decorations: false },
     });
 
-    const me = await api("/v1/me", { headers: bearer(user.token) });
-    expect(await me.json()).toMatchObject({
+    const me = await trpcGet(api, "me.get", null, bearer(user.token));
+    expect(await trpcBody(me)).toMatchObject({
       appearance: { theme: "sakura", mode: "light", festive_decorations: false },
     });
 
     // DELETE /v1/me/avatar shares meDto; it must carry the stored appearance too.
-    const cleared = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const cleared = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(cleared.status).toBe(200);
-    expect(await cleared.json()).toMatchObject({
+    expect(await trpcBody(cleared)).toMatchObject({
       avatar_url: null,
       appearance: { theme: "sakura", mode: "light", festive_decorations: false },
     });

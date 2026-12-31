@@ -13,6 +13,15 @@ import {
   testEnv,
   web,
 } from "./helpers";
+import { readTrpc, trpcData, trpcGet, trpcProblem } from "./trpc-test-helpers";
+
+async function trpcBody<T>(response: Response): Promise<T> {
+  return trpcData<T>(await readTrpc(response));
+}
+
+async function trpcCode(response: Response): Promise<string> {
+  return trpcProblem(await readTrpc(response))?.code ?? "";
+}
 
 describe("public API entry", () => {
   it("serves /healthz with request id", async () => {
@@ -34,10 +43,12 @@ describe("public API entry", () => {
   });
 
   it("sets Cache-Control: no-store on non-cacheable /v1 responses", async () => {
-    for (const path of ["/v1", "/v1/", "/v1/me", "/v1/does-not-exist"]) {
+    for (const path of ["/v1", "/v1/", "/v1/does-not-exist"]) {
       const res = await api(path);
       expect(res.headers.get("cache-control")).toBe("no-store");
     }
+    const me = await trpcGet(api, "me.get");
+    expect(me.headers.get("cache-control")).toBe("no-store");
     const viaWeb = await web("/v1");
     expect(viaWeb.status).toBe(404);
     expect(viaWeb.headers.get("cache-control")).toBe("no-store");
@@ -76,24 +87,23 @@ describe("public API entry", () => {
   it("does not accept a browser session cookie on the public entry", async () => {
     const user = await signUpWeb("cookie-only@example.com");
     const cookie = cookieHeader(user.cookieJar);
-    const res = await api("/v1/me", { headers: { cookie } });
+    const res = await trpcGet(api, "me.get", null, { cookie });
     expect(res.status).toBe(401);
-    const body = (await res.json()) as { code: string };
-    expect(body.code).toBe("unauthenticated");
+    expect(await trpcCode(res)).toBe("unauthenticated");
   });
 
   it("requires a bearer token for private routes", async () => {
-    const res = await api("/v1/me");
+    const res = await trpcGet(api, "me.get");
     expect(res.status).toBe(401);
-    expect(((await res.json()) as { code: string }).code).toBe("unauthenticated");
+    expect(await trpcCode(res)).toBe("unauthenticated");
 
-    const bad = await api("/v1/me", { headers: bearer("not-a-real-token") });
+    const bad = await trpcGet(api, "me.get", null, bearer("not-a-real-token"));
     expect(bad.status).toBe(401);
 
     const user = await createBearerUser("bearer@example.com", "Bearer User");
-    const ok = await api("/v1/me", { headers: bearer(user.token) });
+    const ok = await trpcGet(api, "me.get", null, bearer(user.token));
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({
+    expect(await trpcBody(ok)).toMatchObject({
       user_id: user.userId,
       name: "Bearer User",
       status: "active",
@@ -123,9 +133,9 @@ describe("web service-binding entry", () => {
   });
 
   it("lets reads through without an Origin header", async () => {
-    const res = await web("/v1/cities");
+    const res = await trpcGet(web, "catalog.cities");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ items: [] });
+    expect(await trpcBody(res)).toEqual({ items: [] });
   });
 
   it("exempts oauth2 token/revoke from the Origin check (RFC 6749 error body)", async () => {
@@ -168,9 +178,9 @@ describe("web service-binding entry", () => {
 
     const jar = new Map<string, string>();
     mergeCookies(jar, res);
-    const me = await web("/v1/me", { headers: { cookie: cookieHeader(jar) } });
+    const me = await trpcGet(web, "me.get", null, { cookie: cookieHeader(jar) });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({
+    expect(await trpcBody(me)).toMatchObject({
       email: "cookie@example.com",
       role: "user",
       status: "active",
@@ -179,7 +189,7 @@ describe("web service-binding entry", () => {
 
   it("does not accept a bearer token on the web entry", async () => {
     const user = await createBearerUser("bearer-web@example.com");
-    const res = await web("/v1/me", { headers: bearer(user.token) });
+    const res = await trpcGet(web, "me.get", null, bearer(user.token));
     expect(res.status).toBe(401);
   });
 

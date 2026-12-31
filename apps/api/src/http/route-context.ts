@@ -84,26 +84,6 @@ export function requireAuth(mode: EntryMode) {
   };
 }
 
-export function optionalAuth(mode: EntryMode) {
-  return async (c: AppContext, next: () => Promise<void>) => {
-    if (mode === "public" && !c.req.header("authorization")) {
-      await next();
-      return;
-    }
-    const result = await authenticate(c, mode);
-    if (result.user) {
-      c.set("userId", result.user.id);
-      c.set("sessionId", result.sessionId);
-      c.set("actor", result.user);
-    } else if (result.reason === "account_inactive") {
-      throw new ApiError("account_inactive");
-    } else if (mode === "public" && c.req.header("authorization")) {
-      throw new ApiError("unauthenticated");
-    }
-    await next();
-  };
-}
-
 export function actorOf(c: AppContext): SessionUser {
   const actor = (c.get as (key: string) => unknown)("actor") as SessionUser | undefined;
   if (!actor) throw new ApiError("unauthenticated");

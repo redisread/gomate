@@ -17,6 +17,7 @@ import {
   web,
   type BearerUser,
 } from "./helpers";
+import { readTrpc, trpcData, trpcGet, trpcPost } from "./trpc-test-helpers";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -31,6 +32,10 @@ interface MeBody {
   user_id: string;
   avatar_url: string | null;
   nickname: string | null;
+}
+
+async function trpcBody<T>(response: Response): Promise<T> {
+  return trpcData<T>(await readTrpc(response));
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {
@@ -338,17 +343,17 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
     const uploaded = (await (await uploadApi(user, jpeg())).json()) as MeBody;
     const mediaUrl = uploaded.avatar_url!;
 
-    const first = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const first = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(first.status).toBe(200);
-    expect(((await first.json()) as MeBody).avatar_url).toBeNull();
+    expect((await trpcBody<MeBody>(first)).avatar_url).toBeNull();
     expect(await avatarPathFromDb(user.userId)).toBeNull();
     expect((await fetchMedia(mediaUrl)).status).toBe(404);
 
     // Second delete is a no-op 200; Me now falls back to the default avatar.
-    const second = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const second = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(second.status).toBe(200);
-    expect(((await second.json()) as MeBody).avatar_url).toBeNull();
-    const me = (await (await api("/v1/me", { headers: bearer(user.token) })).json()) as MeBody;
+    expect((await trpcBody<MeBody>(second)).avatar_url).toBeNull();
+    const me = await trpcBody<MeBody>(await trpcGet(api, "me.get", null, bearer(user.token)));
     expect(me.avatar_url).toBeNull();
   });
 
@@ -358,12 +363,12 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
     await testEnv.DB.prepare("UPDATE users SET image = ? WHERE id = ?")
       .bind(external, user.userId)
       .run();
-    const me = (await (await api("/v1/me", { headers: bearer(user.token) })).json()) as MeBody;
+    const me = await trpcBody<MeBody>(await trpcGet(api, "me.get", null, bearer(user.token)));
     expect(me.avatar_url).toBe(external);
 
-    const del = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const del = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(del.status).toBe(200);
-    expect(((await del.json()) as MeBody).avatar_url).toBeNull();
+    expect((await trpcBody<MeBody>(del)).avatar_url).toBeNull();
   });
 
   it("rejects missing/unsupported/mismatched/malformed files with field errors", async () => {
@@ -465,7 +470,7 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
     const unauth = await api("/v1/me/avatar", { method: "POST", body: uploadForm(jpeg()) });
     expect(unauth.status).toBe(401);
     expectProblem((await unauth.json()) as Problem, "unauthenticated", 401);
-    const delUnauth = await api("/v1/me/avatar", { method: "DELETE" });
+    const delUnauth = await trpcPost(api, "me.deleteAvatar", null);
     expect(delUnauth.status).toBe(401);
 
     const inactive = await createBearerUser("avatar-inactive@example.com");
@@ -492,7 +497,7 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
     expect(retryAfter).toBeLessThanOrEqual(3600);
     expectProblem((await limited.json()) as Problem, "rate_limited", 429);
 
-    const del = await api("/v1/me/avatar", { method: "DELETE", headers: bearer(user.token) });
+    const del = await trpcPost(api, "me.deleteAvatar", null, bearer(user.token));
     expect(del.status).toBe(200);
 
     // Another user is not affected by this user's bucket.
@@ -538,52 +543,53 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
     const hostStored = await avatarPathFromDb(host.userId);
     const guestStored = await avatarPathFromDb(guest.userId);
 
-    const published = await api(
-      "/v1/activities",
-      jsonRequest(
-        {
-          request_key: crypto.randomUUID(),
-          title: "周末老城漫步",
-          description: "从南头古城走到海边。",
-          primary_location_id: locationId,
-          type: "citywalk",
-          tag_ids: [],
-          starts_at: futureIso(48),
-          ends_at: futureIso(51),
-          capacity: 3,
-          is_multi_stop: false,
-        },
-        bearer(host.token),
-      ),
+    const published = await trpcPost(
+      api,
+      "activities.publish",
+      {
+        requestKey: crypto.randomUUID(),
+        title: "周末老城漫步",
+        description: "从南头古城走到海边。",
+        primaryLocationId: locationId,
+        type: "citywalk",
+        tagIds: [],
+        startsAt: futureIso(48),
+        endsAt: futureIso(51),
+        capacity: 3,
+        isMultiStop: false,
+      },
+      bearer(host.token),
     );
-    expect(published.status).toBe(201);
-    const detail = (await published.json()) as {
+    expect(published.status).toBe(200);
+    const detail = await trpcBody<{
       id: string;
       host: { avatar_url: string | null };
       viewer: { conversation_id: string | null };
-    };
+    }>(published);
     expect(detail.host.avatar_url).toBe(`${API_ORIGIN}${hostStored}`);
     const groupId = detail.viewer.conversation_id!;
 
-    const list = (await (await api(`/v1/activities?city_id=${cityId}`)).json()) as {
+    const list = await trpcBody<{
       items: Array<{ id: string; host: { avatar_url: string | null } }>;
-    };
+    }>(await trpcGet(api, "activities.list", { cityId }));
     expect(list.items.find((item) => item.id === detail.id)?.host.avatar_url).toBe(
       `${API_ORIGIN}${hostStored}`,
     );
 
-    const joined = await api(
-      `/v1/activities/${detail.id}/join`,
-      jsonRequest({ plan_revision: 1 }, bearer(guest.token)),
+    const joined = await trpcPost(
+      api,
+      "activities.join",
+      { id: detail.id, planRevision: 1 },
+      bearer(guest.token),
     );
-    expect(joined.status).toBe(201);
-    expect(((await joined.json()) as { host: { avatar_url: string | null } }).host.avatar_url).toBe(
+    expect(joined.status).toBe(200);
+    expect((await trpcBody<{ host: { avatar_url: string | null } }>(joined)).host.avatar_url).toBe(
       `${API_ORIGIN}${hostStored}`,
     );
 
-    const members = (await (
-      await api(`/v1/activities/${detail.id}/members`, { headers: bearer(guest.token) })
-    ).json()) as { items: Array<{ user_id: string; avatar_url: string | null }> };
+    const members = await trpcBody<{
+      items: Array<{ user_id: string; avatar_url: string | null }>;
+    }>(await trpcGet(api, "activities.members", { id: detail.id }, bearer(guest.token)));
     expect(members.items.find((item) => item.user_id === host.userId)?.avatar_url).toBe(
       hostMe.avatar_url,
     );
@@ -591,56 +597,82 @@ describe("POST/DELETE /v1/me/avatar and GET /v1/media/avatars/...", () => {
       guestMe.avatar_url,
     );
 
-    const myActivities = (await (
-      await api("/v1/me/activities?role=hosted", { headers: bearer(host.token) })
-    ).json()) as { items: Array<{ host: { avatar_url: string | null } }> };
+    const myActivities = await trpcBody<{ items: Array<{ host: { avatar_url: string | null } }> }>(
+      await trpcGet(
+        api,
+        "activities.myList",
+        { role: "hosted", limit: 20, cursor: null },
+        bearer(host.token),
+      ),
+    );
     expect(myActivities.items[0]?.host.avatar_url).toBe(`${API_ORIGIN}${hostStored}`);
 
-    const posted = await api(
-      `/v1/conversations/${groupId}/messages`,
-      jsonRequest({ op_key: crypto.randomUUID(), body: "到了吗" }, bearer(guest.token)),
+    const posted = await trpcPost(
+      api,
+      "conversations.sendMessage",
+      {
+        conversationId: groupId,
+        opKey: crypto.randomUUID(),
+        body: "到了吗",
+        contextActivityId: null,
+      },
+      bearer(guest.token),
     );
-    expect(posted.status).toBe(201);
+    expect(posted.status).toBe(200);
     expect(
-      ((await posted.json()) as { sender: { avatar_url: string | null } }).sender.avatar_url,
+      (await trpcBody<{ message: { sender: { avatar_url: string | null } } }>(posted)).message
+        .sender.avatar_url,
     ).toBe(`${API_ORIGIN}${guestStored}`);
 
-    const messages = (await (
-      await api(`/v1/conversations/${groupId}/messages`, { headers: bearer(host.token) })
-    ).json()) as { items: Array<{ sender: { avatar_url: string | null } | null }> };
+    const messages = await trpcBody<{
+      items: Array<{ sender: { avatar_url: string | null } | null }>;
+    }>(
+      await trpcGet(
+        api,
+        "conversations.listMessages",
+        { conversationId: groupId, limit: 30, before: null, after: null },
+        bearer(host.token),
+      ),
+    );
     expect(messages.items[0]?.sender?.avatar_url).toBe(`${API_ORIGIN}${guestStored}`);
 
     // ask-host opens a direct conversation; the host sees the guest as peer.
-    const asked = await api(
-      `/v1/activities/${detail.id}/ask-host`,
-      jsonRequest({ op_key: crypto.randomUUID(), body: "你好" }, bearer(guest.token)),
+    const asked = await trpcPost(
+      api,
+      "conversations.askHost",
+      { activityId: detail.id, opKey: crypto.randomUUID(), body: "你好" },
+      bearer(guest.token),
     );
-    expect(asked.status).toBe(201);
-    const directId = ((await asked.json()) as { conversation_id: string }).conversation_id;
-    const direct = (await (
-      await api(`/v1/conversations/${directId}`, { headers: bearer(host.token) })
-    ).json()) as { peer: { avatar_url: string | null } | null };
+    expect(asked.status).toBe(200);
+    const directId = (await trpcBody<{ conversation_id: string }>(asked)).conversation_id;
+    const direct = await trpcBody<{
+      peer: { avatar_url: string | null } | null;
+    }>(await trpcGet(api, "conversations.get", { id: directId }, bearer(host.token)));
     expect(direct.peer?.avatar_url).toBe(`${API_ORIGIN}${guestStored}`);
-    const conversations = (await (
-      await api("/v1/conversations", { headers: bearer(host.token) })
-    ).json()) as { items: Array<{ id: string; peer: { avatar_url: string | null } | null }> };
+    const conversations = await trpcBody<{
+      items: Array<{ id: string; peer: { avatar_url: string | null } | null }>;
+    }>(
+      await trpcGet(
+        api,
+        "conversations.list",
+        { limit: 20, cursor: null, updatedSince: null },
+        bearer(host.token),
+      ),
+    );
     expect(conversations.items.find((item) => item.id === directId)?.peer?.avatar_url).toBe(
       `${API_ORIGIN}${guestStored}`,
     );
 
-    const block = await api(
-      "/v1/me/blocks",
-      jsonRequest({ user_id: guest.userId }, bearer(host.token)),
+    const block = await trpcPost(api, "me.blockUser", { userId: guest.userId }, bearer(host.token));
+    expect(block.status).toBe(200);
+    const blocks = await trpcBody<{ items: Array<{ user_id: string; avatar_url: string | null }> }>(
+      await trpcGet(api, "me.listBlocks", null, bearer(host.token)),
     );
-    expect(block.status).toBe(204);
-    const blocks = (await (await api("/v1/me/blocks", { headers: bearer(host.token) })).json()) as {
-      items: Array<{ user_id: string; avatar_url: string | null }>;
-    };
     expect(blocks.items[0]?.avatar_url).toBe(`${API_ORIGIN}${guestStored}`);
 
     // Web entry expands the same stored paths against the app origin.
-    const viaWeb = await web(`/v1/activities/${detail.id}`);
-    expect(((await viaWeb.json()) as { host: { avatar_url: string | null } }).host.avatar_url).toBe(
+    const viaWeb = await trpcGet(web, "activities.get", { id: detail.id });
+    expect((await trpcBody<{ host: { avatar_url: string | null } }>(viaWeb)).host.avatar_url).toBe(
       `${APP_ORIGIN}${hostStored}`,
     );
   });
@@ -690,18 +722,18 @@ describe("Web entry session and auth responses", () => {
       const index = pair.indexOf("=");
       if (index > 0) reloggedJar.set(pair.slice(0, index).trim(), pair.slice(index + 1).trim());
     }
-    const meAfter = (await (
-      await web("/v1/me", { headers: { cookie: cookieHeader(reloggedJar) } })
-    ).json()) as MeBody;
+    const meAfter = await trpcBody<MeBody>(
+      await trpcGet(web, "me.get", null, { cookie: cookieHeader(reloggedJar) }),
+    );
     expect(meAfter.avatar_url).toBe(`${APP_ORIGIN}${stored}`);
 
     // Deleting through the Web entry returns the default avatar and removes it.
-    const del = await web("/v1/me/avatar", {
-      method: "DELETE",
-      headers: { origin: APP_ORIGIN, cookie: cookieHeader(reloggedJar) },
+    const del = await trpcPost(web, "me.deleteAvatar", null, {
+      origin: APP_ORIGIN,
+      cookie: cookieHeader(reloggedJar),
     });
     expect(del.status).toBe(200);
-    expect(((await del.json()) as MeBody).avatar_url).toBeNull();
+    expect((await trpcBody<MeBody>(del)).avatar_url).toBeNull();
     expect(await avatarPathFromDb(signed.userId)).toBeNull();
   });
 
@@ -715,9 +747,9 @@ describe("Web entry session and auth responses", () => {
     expect(upload.status).toBe(200);
     const stored = await avatarPathFromDb(signed.userId);
     expect(stored).toMatch(/^\/v1\/media\/avatars\//);
-    const meAfterUpload = (await (
-      await api("/v1/me", { headers: bearer(firstToken) })
-    ).json()) as MeBody;
+    const meAfterUpload = await trpcBody<MeBody>(
+      await trpcGet(api, "me.get", null, bearer(firstToken)),
+    );
     expect(meAfterUpload.avatar_url).toBe(`${API_ORIGIN}${stored}`);
 
     // A second OAuth login (authorize -> consent -> token) starts a new session
@@ -728,9 +760,9 @@ describe("Web entry session and auth responses", () => {
       await web("/v1/auth/get-session", { headers: { cookie: cookieHeader(signed.cookieJar) } })
     ).json()) as { user: { image: string | null } };
     expect(session.user.image).toBe(`${APP_ORIGIN}${stored}`);
-    const meAfterSecondLogin = (await (
-      await api("/v1/me", { headers: bearer(secondToken) })
-    ).json()) as MeBody;
+    const meAfterSecondLogin = await trpcBody<MeBody>(
+      await trpcGet(api, "me.get", null, bearer(secondToken)),
+    );
     expect(meAfterSecondLogin.avatar_url).toBe(`${API_ORIGIN}${stored}`);
     expect((await fetchMedia(`${API_ORIGIN}${stored}`)).status).toBe(200);
 

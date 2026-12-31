@@ -6,11 +6,6 @@ import { jsonResponse, problemResponse, svgResponse } from "./route-context";
 import type { AppContext, AppDeps, AppEnv, EntryMode } from "./route-context";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerMeRoutes } from "./routes/me";
-import { registerCatalogRoutes } from "./routes/catalog";
-import { registerLocationRoutes } from "./routes/locations";
-import { registerActivityRoutes } from "./routes/activities";
-import { registerMessagingRoutes } from "./routes/messaging";
-import { registerNoticeRoutes } from "./routes/notices";
 import { handleTrpcRequest } from "../trpc/adapter";
 import { AvatarSeedFileParamsSchema, AvatarSeedParamsSchema } from "./schemas";
 
@@ -18,22 +13,6 @@ interface PublicTrpcCachePolicy {
   edgeCacheControl: string;
   tag: string;
 }
-
-const LEGACY_PUBLIC_READ_CACHE: Record<string, PublicTrpcCachePolicy> = {
-  "/v1/cities": {
-    edgeCacheControl: "public, max-age=300, stale-while-revalidate=300",
-    tag: "cities",
-  },
-  "/v1/tags": { edgeCacheControl: "public, max-age=300, stale-while-revalidate=300", tag: "tags" },
-  "/v1/locations": {
-    edgeCacheControl: "public, max-age=60, stale-while-revalidate=60",
-    tag: "locations",
-  },
-  "/v1/activities": {
-    edgeCacheControl: "public, max-age=30, stale-while-revalidate=30",
-    tag: "activities",
-  },
-};
 
 const PUBLIC_TRPC_READS: Record<string, { ttlSeconds: number; tag: string }> = {
   "catalog.cities": { ttlSeconds: 300, tag: "cities" },
@@ -51,8 +30,6 @@ export function publicTrpcCachePolicy(request: Request): PublicTrpcCachePolicy |
   if (request.method !== "GET") return null;
   if (request.headers.has("authorization") || request.headers.has("cookie")) return null;
   const url = new URL(request.url);
-  const legacy = LEGACY_PUBLIC_READ_CACHE[url.pathname];
-  if (legacy) return legacy;
   const pathname = url.pathname;
   if (!pathname.startsWith("/v1/trpc/")) return null;
   if (url.searchParams.get("batch") !== "1") return null;
@@ -243,11 +220,6 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
 
   registerAuthRoutes(app, mode, deps);
   registerMeRoutes(app, mode, deps);
-  registerCatalogRoutes(app, mode, deps);
-  registerLocationRoutes(app, mode, deps);
-  registerActivityRoutes(app, mode, deps);
-  registerMessagingRoutes(app, mode, deps);
-  registerNoticeRoutes(app, mode, deps);
 
   return app;
 }

@@ -9,6 +9,7 @@ import {
   ActivityPlanRevisionInputSchema,
   ActivityPublicSchema,
   ActivityTypeSchema,
+  ActivityViewerSchema,
   AppearanceSchema,
   AskHostResultSchema,
   BlockedUserSchema,
@@ -143,6 +144,8 @@ const NoticeListInputSchema = z
   .strict();
 
 export type Me = z.infer<typeof MeSchema>;
+export type Appearance = z.infer<typeof AppearanceSchema>;
+export type ActivityViewer = z.infer<typeof ActivityViewerSchema>;
 export type ActivityPublic = z.infer<typeof ActivityPublicSchema>;
 export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
 export type City = z.infer<typeof CitySchema>;
@@ -175,11 +178,15 @@ export type Unread = z.infer<typeof UnreadTotalsSchema>;
 export type BlockedUsers = { items: z.infer<typeof BlockedUserSchema>[] };
 export type ConversationList = z.infer<typeof ConversationListSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
+export type Message = z.infer<typeof MessageListSchema>["items"][number];
 export type MessageList = z.infer<typeof MessageListSchema>;
 export type ReadState = z.infer<typeof ReadStateSchema>;
 export type SendMessageResult = z.infer<typeof SendMessageResultSchema>;
 export type AskHostResult = z.infer<typeof AskHostResultSchema>;
 export type MessageReportResult = z.infer<typeof MessageReportResultSchema>;
+export type Notice = z.infer<typeof NoticeSchema>;
+export type NoticeActivity = Notice["activity"];
+export type RemoveMemberResult = z.infer<typeof RemoveMemberResultSchema>;
 export type NoticeList = z.infer<typeof NoticeListSchema>;
 export type NoticeReadResult = z.infer<typeof NoticeReadResultSchema>;
 export type NoticeReadAllResult = z.infer<typeof NoticeReadAllResultSchema>;
@@ -461,11 +468,28 @@ function problemDetails(
     };
   }
 
+  if (isZodError(cause)) {
+    return {
+      code: "validation_failed",
+      status: 400,
+      title: "validation_failed",
+      request_id: requestId,
+      errors: cause.issues.map((issue) => ({
+        path: issue.path.length > 0 ? issue.path.join(".") : "body",
+        code: issue.code,
+      })),
+    };
+  }
+
   const mapped = TRPC_PROBLEM_CODES[error.code ?? ""] ?? {
     code: "internal_error",
     status: 500,
   };
   return { ...mapped, title: mapped.code, request_id: requestId };
+}
+
+function isZodError(value: unknown): value is z.ZodError {
+  return value instanceof z.ZodError;
 }
 
 function isApiError(value: unknown): value is {
