@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Decide whether the macOS native job and its Rust checks are needed.
 #
-# Prints two space-separated booleans: `native native_rust`.
+# Prints three space-separated booleans: `native native_rust native_keychain`.
 # Markdown changes never trigger either output. Native is limited to the mobile
 # host and shared native bridge paths; native_rust is limited to Rust/NSH input
 # paths. Unknown events, empty lists, and API failures conservatively print
-# `true true`.
+# `true true true`.
 #
 # Environment (set from the workflow event):
 #   GITHUB_REPOSITORY  owner/repo
@@ -50,7 +50,7 @@ list_files() {
 }
 
 conservative() {
-  printf 'true true\n'
+  printf 'true true true\n'
   exit 0
 }
 
@@ -67,6 +67,7 @@ fi
 
 native=false
 native_rust=false
+native_keychain=false
 while IFS= read -r file; do
   [ -n "$file" ] || continue
   log "changed: $file"
@@ -99,7 +100,12 @@ while IFS= read -r file; do
       native_rust=true
       ;;
   esac
+  case "$file" in
+    ext/gomate-native/*|.github/workflows/ci.yml|.github/scripts/native-needed.sh)
+      native_keychain=true
+      ;;
+  esac
 done <<< "$files"
 
-log "native job needed: $native; native Rust checks needed: $native_rust"
-printf '%s %s\n' "$native" "$native_rust"
+log "native job needed: $native; native Rust checks needed: $native_rust; macOS Keychain needed: $native_keychain"
+printf '%s %s %s\n' "$native" "$native_rust" "$native_keychain"

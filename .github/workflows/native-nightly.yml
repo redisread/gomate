@@ -5,6 +5,15 @@ name: Native nightly
 # PR test exercises, so it moved here: nightly and on demand. Pull-request CI
 # keeps the native hosts' checks and tests only.
 on:
+  push:
+    branches: [main]
+    paths:
+      - .nsh_version
+      - apps/mobile/nsh.json
+      - apps/mobile/nsh.lock
+      - ext/gomate-native/**
+      - .github/actions/setup-native-rust/**
+      - .github/workflows/ci.yml
   schedule:
     # 02:00 Asia/Shanghai (18:00 UTC)
     - cron: '0 18 * * *'
@@ -21,6 +30,7 @@ jobs:
   ios-smoke:
     name: iOS smoke package (unsigned)
     runs-on: macos-15
+    if: github.event_name != 'push'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -56,6 +66,24 @@ jobs:
           /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
           ls -lh nsh-target-cache.tar.zst
 
+      - name: Save NSH and Cargo cache
+        if: success() && steps.native-setup.outputs.rust-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.native-setup.outputs.rust-cache-primary-key }}
+      - name: Save native target cache
+        if: success() && steps.native-setup.outputs.target-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nsh-target-cache.tar.zst
+          key: ${{ steps.native-setup.outputs.target-cache-primary-key }}
+
       # Packaging may resolve nshm versions and rewrite `apps/mobile/nsh.lock`;
       # a lockfile drift must be committed, not hidden.
       - name: Ensure packaging did not rewrite tracked files
@@ -78,7 +106,7 @@ jobs:
   # refs/heads/main populated without changing the required PR job names.
   mobile-debug-cache:
     name: mobile debug cache
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -92,7 +120,7 @@ jobs:
           target-cache-key: nsh-target-mobile-debug-v3
       - uses: ./.github/actions/setup-workspace
 
-      - name: Keychain nshm tests (macOS keychain)
+      - name: Cross-platform nshm unit tests (Linux)
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
       - name: Check mobile native host
         run: pnpm --filter @gomate/mobile run check
@@ -111,6 +139,23 @@ jobs:
           if command -v gtar >/dev/null 2>&1; then tar_bin=gtar; fi
           "$tar_bin" -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
           ls -lh nsh-target-cache.tar.zst
+      - name: Save NSH and Cargo cache
+        if: success() && steps.native-setup.outputs.rust-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.native-setup.outputs.rust-cache-primary-key }}
+      - name: Save native target cache
+        if: success() && steps.native-setup.outputs.target-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nsh-target-cache.tar.zst
+          key: ${{ steps.native-setup.outputs.target-cache-primary-key }}
       - name: Ensure native builds did not rewrite tracked files
         run: |
           if ! git diff --exit-code; then

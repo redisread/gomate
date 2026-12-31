@@ -21,6 +21,15 @@ outputs:
   target-cache-hit:
     description: Whether the archived native target cache was restored
     value: ${{ steps.target-cache.outputs.cache-hit }}
+  target-cache-primary-key:
+    description: Exact key for saving the archived target cache
+    value: ${{ steps.target-cache.outputs.cache-primary-key }}
+  rust-cache-hit:
+    description: Whether the NSH and Cargo cache was restored exactly
+    value: ${{ steps.rust-cache.outputs.cache-hit }}
+  rust-cache-primary-key:
+    description: Exact key for saving the NSH and Cargo cache
+    value: ${{ steps.rust-cache.outputs.cache-primary-key }}
 runs:
   using: composite
   steps:
@@ -39,8 +48,8 @@ runs:
         RUSTFMT="$(command -v rustfmt)"
         test -x "$RUSTFMT"
         echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
-        rustc --version
         "$RUSTFMT" --version
+        rustc --version
     - name: Read Rust toolchain version
       id: rust-version
       shell: bash
@@ -84,8 +93,9 @@ runs:
       with:
         version: ${{ steps.nsh-version.outputs.version }}
         components: ${{ inputs.components }}
-    - name: Cache NSH and Cargo artifacts
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore NSH and Cargo artifacts
+      id: rust-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.nsh/nshms
@@ -100,7 +110,7 @@ runs:
           nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
     - name: Cache native build targets
       id: target-cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: nsh-target-cache.tar.zst
         key: ${{ inputs.target-cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.nsh_version', '.github/actions/setup-native-rust/action.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
