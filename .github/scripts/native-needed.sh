@@ -80,12 +80,14 @@ while IFS= read -r file; do
   case "$file" in
     apps/mobile/*|ext/gomate-native/*|\
     packages/app/src/app/native*|packages/app/src/local-store/*|\
-    packages/app/src/poster/*|packages/app/src/navigation/native-tabbar.ts|\
+    packages/app/src/poster/*|packages/app/src/navigation/*|\
     packages/app/src/screens/ShellScreen.tsx|packages/app/src/places/*|\
-    packages/app/src/profile/avatar*|packages/app/src/platform/*|\
-    packages/app/package.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|\
-    tsconfig.base.json|.nsh_version|.github/actions/setup-native-rust/*|\
-    .github/workflows/ci.yml|.github/scripts/native-needed.sh)
+    packages/app/src/profile/avatar*|packages/app/src/profile/index.ts|\
+    packages/app/src/platform/*|packages/app/package.json|package.json|\
+    pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|\
+    .nsh_version|.github/actions/setup-native-rust/*|\
+    .github/actions/setup-workspace/*|.github/workflows/ci.yml|\
+    .github/scripts/native-needed.sh)
       native=true
       ;;
   esac

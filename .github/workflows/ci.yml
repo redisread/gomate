@@ -18,9 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Docs-only changes skip the mobile native job below;
-  # everything else runs it. An empty file list, an unknown push range or a
-  # GitHub API failure also runs it (conservative default).
+  # Markdown-only changes skip the mobile native job below. Native Rust checks
+  # are further split so pure TypeScript bridge changes keep the host coverage
+  # without repeating cargo fmt/test. Unknown or unavailable file lists run both
+  # conservatively.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -122,12 +123,12 @@ jobs:
             fi
             exit 0
           fi
-          read -r native native_rust < <(bash .github/scripts/native-needed.sh || printf 'true true\n')
+          read -r native native_rust < <(bash .github/scripts/native-needed.sh || printf 'true true\n') || true
           if [ "$native" != "false" ]; then
             native=true
           fi
-          if [ "$native_rust" != "true" ]; then
-            native_rust=false
+          if [ "$native_rust" != "false" ]; then
+            native_rust=true
           fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "native_rust=$native_rust" >> "$GITHUB_OUTPUT"

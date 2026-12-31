@@ -63,6 +63,10 @@ run_case "pull_request: mobile README skips both" "false false" pull_request 7 "
   $'apps/mobile/README.md\n' 0
 run_case "pull_request: native bridge TS runs native but skips Rust" "true false" pull_request 7 "" "" \
   $'packages/app/src/poster/poster-export-native.ts\n' 0
+run_case "pull_request: shared navigation and profile entries run native" "true false" pull_request 7 "" "" \
+  $'packages/app/src/navigation/tabs.ts\npackages/app/src/profile/index.ts\n' 0
+run_case "pull_request: setup workspace action runs native but skips Rust" "true false" pull_request 7 "" "" \
+  $'.github/actions/setup-workspace/action.yml\n' 0
 run_case "pull_request: Rust extension runs native and Rust" "true true" pull_request 7 "" "" \
   $'ext/gomate-native/src/lib.rs\n' 0
 run_case "pull_request: mobile NSH config runs native and Rust" "true true" pull_request 7 "" "" \

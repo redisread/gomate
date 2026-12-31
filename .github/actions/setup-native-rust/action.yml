@@ -108,9 +108,11 @@ runs:
           ${{ inputs.target-cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
     - name: Restore native build targets
       shell: bash
+      env:
+        TARGET_CACHE_HIT: ${{ steps.target-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
-        if [[ "${{ steps.target-cache.outputs.cache-hit }}" == "true" ]]; then
+        if [[ "$TARGET_CACHE_HIT" == "true" ]]; then
           while IFS= read -r -d '' file; do
             touch -t 200001010000 "$file"
           done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
