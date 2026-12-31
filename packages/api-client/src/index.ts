@@ -10,7 +10,10 @@
  * handling defined in docs/api-contract-phase1.md §0.3.
  */
 
+import { isTRPCClientError } from "@trpc/client";
+
 export type * from "./types";
+export type { ActivitiesListInput, LocationsListInput } from "@gomate/api-contract";
 export { createTrpcClient, type GoMateTrpcClient, type TrpcClientOptions } from "./trpc";
 
 export interface ProblemIssue {
@@ -49,6 +52,31 @@ export class ApiError extends Error {
     this.problem = problem;
     this.retryAfter = retryAfter;
   }
+}
+
+export function trpcErrorToApiError(error: unknown): ApiError | null {
+  if (!isTRPCClientError(error)) return null;
+  const data = error.data as
+    | { code?: unknown; httpStatus?: unknown; requestId?: unknown; errors?: unknown }
+    | null
+    | undefined;
+  const response = error.meta?.["response"];
+  const responseStatus = response instanceof Response ? response.status : undefined;
+  const status = typeof data?.httpStatus === "number" ? data.httpStatus : (responseStatus ?? 500);
+  const code = typeof data?.code === "string" ? data.code : `http_${status}`;
+  const requestId = typeof data?.requestId === "string" ? data.requestId : undefined;
+  const errors = Array.isArray(data?.errors) ? (data.errors as ProblemIssue[]) : undefined;
+  const problem: ProblemDetails = {
+    type: `urn:gomate:problem:${code}`,
+    title: error.message,
+    status,
+    code,
+    ...(requestId ? { request_id: requestId } : {}),
+    ...(errors ? { errors } : {}),
+  };
+  const retryAfter =
+    response instanceof Response ? parseRetryAfter(response.headers.get("retry-after")) : null;
+  return new ApiError(status, code, problem, retryAfter);
 }
 
 /** Seconds from a `Retry-After` header (delta-seconds or HTTP date), or null. */

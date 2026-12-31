@@ -4,11 +4,20 @@ import {
   trpcResponseMeta,
   type ActivitiesListInput,
   type ApiContractContext,
+  type LocationsListInput,
 } from "@gomate/api-contract";
 import { authenticateRequest, type EntryMode } from "../http/route-context";
 import { ApiError } from "../http/problem";
 import type { Env } from "../env";
-import { getMe, listActivities } from "../use-cases/phase1";
+import {
+  activitiesGet,
+  catalogCities,
+  catalogTags,
+  getMe,
+  listActivities,
+  locationsGet,
+  locationsList,
+} from "../use-cases/phase2";
 
 export async function handleTrpcRequest(
   request: Request,
@@ -27,7 +36,12 @@ export async function handleTrpcRequest(
       if (!authentication.user) throw new ApiError("unauthenticated");
       return getMe(authentication.user);
     },
+    catalogCities: () => catalogCities(env),
+    catalogTags: () => catalogTags(env),
     activitiesList: (input: ActivitiesListInput) => listActivities(env, input),
+    activitiesGet: (id, viewerId) => activitiesGet(env, id, viewerId),
+    locationsList: (input: LocationsListInput) => locationsList(env, input),
+    locationsGet: (id) => locationsGet(env, id),
   };
   const response = await fetchRequestHandler({
     endpoint: "/v1/trpc",

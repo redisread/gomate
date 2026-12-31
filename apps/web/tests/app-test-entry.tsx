@@ -99,7 +99,12 @@ function installFakeShare(shareMode: string) {
 /** Test-only entry: the app with optional route, clocks, stores, runtime and share fakes. */
 function testEntry() {
   const params = host.params as Record<string, unknown> | undefined;
-  const start = typeof params?.start === "string" ? params.start : "/";
+  const start =
+    typeof params?.start === "string"
+      ? params.start
+      : typeof params?.activity_id === "string"
+        ? `/activities/${encodeURIComponent(params.activity_id)}`
+        : "/";
   const advance = typeof params?.advance === "number" ? params.advance : 0;
   let reads = 0;
   const base = typeof params?.base === "number" ? params.base : Date.now();

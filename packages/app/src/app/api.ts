@@ -4,14 +4,13 @@ import { host, UrlScheme } from "nsh";
 import {
   ApiError,
   apiFormRequest as sendFormRequest,
+  createTrpcClient,
+  trpcErrorToApiError,
   apiRequest as sendRequest,
-  type ActivityList,
   type ActivityMemberList,
   type ApiRequestOptions,
   type ApiResponse,
-  type CityList,
   type ConversationList,
-  type LocationList,
   type MessageList,
   type MyActivityList,
   type NoticePage,
@@ -19,8 +18,8 @@ import {
   type NoticeReadResult,
   type ReadState,
   type RemoveMemberResult,
-  type TagList,
 } from "@gomate/api-client";
+import type { ActivitiesListInput, LocationsListInput } from "@gomate/api-client";
 import type {
   ActivityDetail,
   ActivityMember,
@@ -39,6 +38,59 @@ import type {
   Unread,
 } from "../core/types";
 import { appRuntime } from "./runtime";
+
+let trpcClient: ReturnType<typeof createTrpcClient> | null = null;
+let trpcClientOrigin = "";
+
+function getTrpcClient(): ReturnType<typeof createTrpcClient> {
+  const origin = apiOrigin();
+  if (trpcClient === null || trpcClientOrigin !== origin) {
+    trpcClientOrigin = origin;
+    trpcClient = createTrpcClient({
+      origin,
+      getAccessToken: () => appRuntime()?.accessToken() ?? null,
+    });
+  }
+  return trpcClient;
+}
+
+function isUnauthenticated(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 401 && error.code === "unauthenticated";
+}
+
+async function withRuntimeTrpcAuth<T>(send: () => Promise<T>): Promise<T> {
+  const runtime = appRuntime();
+  if (runtime === null) {
+    try {
+      return await send();
+    } catch (error) {
+      throw trpcErrorToApiError(error) ?? error;
+    }
+  }
+  try {
+    return await send();
+  } catch (error) {
+    const mapped = trpcErrorToApiError(error) ?? error;
+    if (!isUnauthenticated(mapped)) throw mapped;
+    let next: string | null = null;
+    try {
+      next = await runtime.refreshAccessToken();
+    } catch {
+      next = null;
+    }
+    if (next === null) {
+      runtime.onUnauthorized();
+      throw mapped;
+    }
+    try {
+      return await send();
+    } catch (retryError) {
+      const retryMapped = trpcErrorToApiError(retryError) ?? retryError;
+      if (isUnauthenticated(retryMapped)) runtime.onUnauthorized();
+      throw retryMapped;
+    }
+  }
+}
 
 /**
  * Sends one API request. On the Web the page's own origin serves `/v1` and
@@ -144,12 +196,12 @@ function withQuery(path: string, params: Record<string, string | null | undefine
 }
 
 export async function getCities(): Promise<City[]> {
-  const { data } = await apiRequest<CityList>("/v1/cities", { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().catalog.cities.query());
   return Array.isArray(data?.items) ? data.items : [];
 }
 
 export async function getTags(): Promise<Tag[]> {
-  const { data } = await apiRequest<TagList>("/v1/tags", { origin: apiOrigin() });
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().catalog.tags.query());
   return Array.isArray(data?.items) ? data.items : [];
 }
 
@@ -163,21 +215,22 @@ export interface ActivityListParams {
 }
 
 export async function listActivities(params: ActivityListParams): Promise<Paged<ActivityPublic>> {
-  const path = withQuery("/v1/activities", {
-    city_id: params.cityId ?? null,
-    location_id: params.locationId ?? null,
-    type: params.type ?? null,
-    tag_ids: params.tagIds && params.tagIds.length > 0 ? params.tagIds.join(",") : null,
+  const type =
+    params.type && params.type.length > 0
+      ? (params.type as ActivitiesListInput["type"])
+      : undefined;
+  const input: ActivitiesListInput = {
+    cityId: params.cityId && params.cityId.length > 0 ? params.cityId : undefined,
+    locationId: params.locationId && params.locationId.length > 0 ? params.locationId : undefined,
+    type,
+    tagIds: params.tagIds ?? [],
+    limit: params.limit ?? 20,
     cursor: params.cursor ?? null,
-    limit: params.limit !== undefined ? String(params.limit) : null,
-  });
-  const { data } = await apiRequest<ActivityList>(path, { origin: apiOrigin() });
+  };
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().activities.list.query(input));
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
+    next_cursor: data?.next_cursor ?? null,
   };
 }
 
@@ -192,37 +245,31 @@ export interface LocationListParams {
 }
 
 export async function listLocations(params: LocationListParams): Promise<Paged<LocationPublic>> {
-  const path = withQuery("/v1/locations", {
-    city_id: params.cityId,
-    q: params.q && params.q.length > 0 ? params.q : null,
-    type: params.type && params.type.length > 0 ? params.type : null,
-    tag_ids: params.tagIds && params.tagIds.length > 0 ? params.tagIds.join(",") : null,
-    has_open: params.hasOpen === true ? "1" : null,
+  const input: LocationsListInput = {
+    cityId: params.cityId,
+    q: params.q && params.q.length > 0 ? params.q : undefined,
+    type:
+      params.type && params.type.length > 0
+        ? (params.type as LocationsListInput["type"])
+        : undefined,
+    tagIds: params.tagIds ?? [],
+    hasOpen: params.hasOpen ?? false,
+    limit: params.limit ?? 20,
     cursor: params.cursor ?? null,
-    limit: params.limit !== undefined ? String(params.limit) : null,
-  });
-  const { data } = await apiRequest<LocationList>(path, { origin: apiOrigin() });
+  };
+  const data = await withRuntimeTrpcAuth(() => getTrpcClient().locations.list.query(input));
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor:
-      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
-        ? data.next_cursor
-        : null,
+    next_cursor: data?.next_cursor ?? null,
   };
 }
 
 export async function getLocation(id: string): Promise<LocationPublic> {
-  const { data } = await apiRequest<LocationPublic>(`/v1/locations/${encodeURIComponent(id)}`, {
-    origin: apiOrigin(),
-  });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().locations.get.query({ id }));
 }
 
 export async function getActivity(id: string): Promise<ActivityDetail> {
-  const { data } = await apiRequest<ActivityDetail>(`/v1/activities/${encodeURIComponent(id)}`, {
-    origin: apiOrigin(),
-  });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().activities.get.query({ id }));
 }
 
 export async function getActivityMembers(id: string): Promise<ActivityMember[]> {
@@ -428,8 +475,7 @@ export async function listMyActivities(params: MyActivitiesParams): Promise<Page
 }
 
 export async function getMe(): Promise<Me> {
-  const { data } = await apiRequest<Me>("/v1/me", { origin: apiOrigin() });
-  return data;
+  return withRuntimeTrpcAuth(() => getTrpcClient().me.get.query());
 }
 
 export interface PatchMeInput {

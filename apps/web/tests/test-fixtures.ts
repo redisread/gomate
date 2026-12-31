@@ -1,6 +1,6 @@
 /** Shared fake-data builders for Web app tests. */
 
-import { open, type OpenOptions, type StubRequest } from "nsh/test";
+import { open, type OpenOptions, type StubRequest, type StubResponse } from "nsh/test";
 import type { ActivityPublic, ActivityViewer, LocationPublic } from "@gomate/app/core";
 
 export const ORIGIN = "https://gomate.test";
@@ -132,13 +132,202 @@ export function baseShell(
   };
 }
 
+function networkResponse(value: unknown, request: Req): Promise<StubResponse> {
+  return Promise.resolve(
+    typeof value === "function" ? value(request) : value,
+  ) as Promise<StubResponse>;
+}
+
+function networkMatch(network: Net, method: string, url: string): unknown {
+  for (const [key, value] of Object.entries(network)) {
+    const separator = key.indexOf(" ");
+    const keyMethod = separator < 0 ? "GET" : key.slice(0, separator);
+    const pattern = separator < 0 ? key : key.slice(separator + 1);
+    if (keyMethod !== method) continue;
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replaceAll("*", ".*");
+    if (new RegExp(`^${escaped}$`).test(url)) return value;
+  }
+  return undefined;
+}
+
+function trpcPath(procedure: string, input: Record<string, unknown>): string {
+  if (procedure === "catalog.cities") return "/v1/cities";
+  if (procedure === "catalog.tags") return "/v1/tags";
+  if (procedure === "me.get") return "/v1/me";
+  if (procedure === "activities.get")
+    return `/v1/activities/${encodeURIComponent(String(input.id))}`;
+  if (procedure === "locations.get") return `/v1/locations/${encodeURIComponent(String(input.id))}`;
+  const query = new URLSearchParams();
+  for (const [key, value] of [
+    ["city_id", input.cityId],
+    ["location_id", input.locationId],
+    ["q", input.q],
+    ["type", input.type],
+  ] as const) {
+    if (typeof value === "string" && value.length > 0) query.set(key, value);
+  }
+  if (Array.isArray(input.tagIds) && input.tagIds.length > 0)
+    query.set("tag_ids", input.tagIds.join(","));
+  if (input.hasOpen === true) query.set("has_open", "1");
+  if (typeof input.cursor === "string") query.set("cursor", input.cursor);
+  if (typeof input.limit === "number") query.set("limit", String(input.limit));
+  const path = procedure === "activities.list" ? "/v1/activities" : "/v1/locations";
+  const suffix = query.toString();
+  return suffix.length > 0 ? `${path}?${suffix}` : path;
+}
+
+export interface TrpcCall {
+  procedure: string;
+  input: Record<string, unknown>;
+  request: { method: string; url: string };
+}
+
+export function trpcCalls(
+  app: { requests: () => { method: string; url: string }[] },
+  procedure?: string,
+): TrpcCall[] {
+  const calls: TrpcCall[] = [];
+  for (const request of app.requests()) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/v1/trpc/")) continue;
+    const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
+    const encoded = url.searchParams.get("input");
+    const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
+    for (const [index, name] of procedures.entries()) {
+      const entry = inputs[String(index)] ?? (procedures.length === 1 ? inputs : undefined);
+      const input = (
+        entry && typeof entry === "object" && "json" in entry ? entry.json : (entry ?? {})
+      ) as Record<string, unknown>;
+      if (procedure === undefined || procedure === name)
+        calls.push({ procedure: name, input, request });
+    }
+  }
+  return calls;
+}
+
+function trpcNetwork(network: Net): Net {
+  const handler = async (request: Req) => {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/v1/trpc/")) {
+      const fixture = networkMatch(network, request.method, request.url);
+      if (fixture === undefined) return { status: 404, body: { code: "not_found" } };
+      return networkResponse(fixture, request);
+    }
+    const encoded = url.searchParams.get("input");
+    const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
+    const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
+    const results: unknown[] = [];
+    let maxDelay = 0;
+    for (const [index, procedure] of procedures.entries()) {
+      const inputEntry = inputs[String(index)] ?? (procedures.length === 1 ? inputs : undefined);
+      const input = (
+        inputEntry && typeof inputEntry === "object" && "json" in inputEntry
+          ? inputEntry.json
+          : (inputEntry ?? {})
+      ) as Record<string, unknown>;
+      const restUrl = new URL(trpcPath(procedure, input), request.url);
+      const fixture = networkMatch(network, "GET", restUrl.toString());
+      if (fixture === undefined) {
+        if (procedure === "me.get") {
+          const sessionUrl = new URL("/v1/auth/get-session", request.url).toString();
+          const sessionFixture = networkMatch(network, "GET", sessionUrl);
+          if (sessionFixture !== undefined) {
+            const sessionResponse = (await networkResponse(sessionFixture, {
+              ...request,
+              url: sessionUrl,
+            })) as { body?: { user?: Record<string, unknown> } | null; delay?: number };
+            if (typeof sessionResponse.delay === "number")
+              maxDelay = Math.max(maxDelay, sessionResponse.delay);
+            const user = sessionResponse.body?.user;
+            results.push({
+              result: {
+                data: {
+                  user_id: user?.id ?? "u-me",
+                  name: user?.name ?? "林默",
+                  nickname: user?.nickname ?? null,
+                  email: user?.email ?? "linmo@example.com",
+                  email_verified: true,
+                  avatar_url: user?.image ?? null,
+                  bio: null,
+                  gender: null,
+                  role: "user",
+                  status: "active",
+                  appearance: { theme: "warm", mode: "system", festive_decorations: true },
+                  created_at: "2026-12-19T08:00:00.000Z",
+                },
+              },
+            });
+            continue;
+          }
+        }
+        if (procedure === "activities.list" || procedure === "locations.list") {
+          results.push({ result: { data: { items: [], next_cursor: null } } });
+          continue;
+        }
+        results.push({
+          error: {
+            message: "not_found",
+            code: -32004,
+            data: { code: "not_found", httpStatus: 404, requestId: "req_fixture_not_found" },
+          },
+        });
+        continue;
+      }
+      const response = (await networkResponse(fixture, {
+        ...request,
+        url: restUrl.toString(),
+      })) as {
+        status?: number;
+        headers?: Record<string, string>;
+        body?: unknown;
+        error?: string;
+        delay?: number;
+      };
+      if (typeof response.delay === "number") maxDelay = Math.max(maxDelay, response.delay);
+      if (response.error) return response;
+      if ((response.status ?? 200) >= 400) {
+        const problem = response.body as {
+          code?: string;
+          status?: number;
+          request_id?: string;
+          errors?: unknown;
+        };
+        results.push({
+          error: {
+            message: problem.code ?? "request_failed",
+            code: -32004,
+            data: {
+              code: problem.code ?? `http_${response.status}`,
+              httpStatus: problem.status ?? response.status ?? 500,
+              requestId: problem.request_id ?? "req_fixture_error",
+              ...(problem.errors ? { errors: problem.errors } : {}),
+            },
+          },
+        });
+        continue;
+      }
+      results.push({ result: { data: response.body } });
+    }
+    return {
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: results,
+      ...(maxDelay > 0 ? { delay: maxDelay } : {}),
+    };
+  };
+  return { ...network, "GET */v1/trpc/*?*": handler, "POST */v1/trpc/*?*": handler };
+}
+
 /**
  * Keep ordinary headless tests independent from real-world animation delays.
  * Tests that need a different date or an advancing clock pass an explicit clock.
  */
 export function openDeterministic(entry: string, options: OpenOptions = {}) {
+  const wrappedNetwork =
+    options.network && options.network !== "live" ? trpcNetwork(options.network) : options.network;
   return open(entry, {
     ...options,
+    network: wrappedNetwork,
     clock: options.clock ?? { time: OFF_CAMPAIGN_NOW },
   });
 }
@@ -163,7 +352,7 @@ export function openTestApp(
       params: { api_base: ORIGIN, start, ...params },
       ...(options.handlers === undefined ? {} : { handlers: options.handlers }),
     },
-    network,
+    network: trpcNetwork(network),
     clock: options.manualClock ? {} : { time: OFF_CAMPAIGN_NOW },
   });
 }

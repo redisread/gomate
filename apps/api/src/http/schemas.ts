@@ -4,8 +4,12 @@ import {
   ActivityLifecycleSchema as ContractActivityLifecycleSchema,
   ActivityPublicSchema as ContractActivityPublicSchema,
   ActivityTypeSchema as ContractActivityTypeSchema,
+  ActivityViewerSchema as ContractActivityViewerSchema,
   AppearanceSchema as ContractAppearanceSchema,
+  CitySchema as ContractCitySchema,
+  LocationPublicSchema as ContractLocationPublicSchema,
   MeSchema as ContractMeSchema,
+  TagSchema as ContractTagSchema,
 } from "@gomate/api-contract";
 
 export const ErrorResponseSchema = z
@@ -36,23 +40,10 @@ export const PatchMeBodySchema = z
   })
   .strict();
 
-export const CitySchema = z.object({ id: z.string(), name: z.string() }).openapi("City");
-export const TagSchema = z.object({ id: z.string(), name: z.string() }).openapi("Tag");
-
+export const CitySchema = z.object(ContractCitySchema.shape).openapi("City");
+export const TagSchema = z.object(ContractTagSchema.shape).openapi("Tag");
 export const LocationPublicSchema = z
-  .object({
-    id: z.string(),
-    region_id: z.string(),
-    name: z.string(),
-    description: z.string(),
-    address: z.string().nullable(),
-    latitude: z.number().nullable().optional(),
-    longitude: z.number().nullable().optional(),
-    suitable_activity_types: z.array(z.enum(["travel", "citywalk", "hiking", "food_and_drink"])),
-    tags: z.array(TagSchema),
-    images: z.array(z.string()),
-    open_activity_count: z.number().int(),
-  })
+  .object({ ...ContractLocationPublicSchema.shape, tags: z.array(TagSchema) })
   .openapi("LocationPublic");
 
 export const ActivityTypeSchema = ContractActivityTypeSchema;
@@ -62,24 +53,8 @@ export const ActivityPublicSchema = z
   .openapi("ActivityPublic");
 
 export const ActivityViewerSchema = z
-  .object({
-    role: z.enum(["host", "member", "none", "former_member"]),
-    joined: z.boolean(),
-    membership: z.object({ joined_at: z.string(), join_no: z.number().int() }).nullable(),
-    conversation_id: z.string().nullable(),
-    left_reason: z.enum(["withdrawn", "removed"]).nullable(),
-    can_join: z.boolean(),
-    can_leave: z.boolean(),
-    can_confirm: z.boolean(),
-    can_edit: z.boolean(),
-    can_cancel: z.boolean(),
-    can_remove_members: z.boolean(),
-    can_read_group: z.boolean(),
-    can_ask_host: z.boolean(),
-    can_view_members: z.boolean(),
-  })
+  .object(ContractActivityViewerSchema.shape)
   .openapi("ActivityViewer");
-
 export const ActivityDetailSchema = ActivityPublicSchema.extend({
   viewer: ActivityViewerSchema.nullable(),
 }).openapi("ActivityDetail");

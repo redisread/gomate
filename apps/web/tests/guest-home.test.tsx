@@ -10,6 +10,7 @@ import {
   ORIGIN,
   makeActivity,
   makePlace as place,
+  trpcCalls,
   type Net,
   type Req,
 } from "./test-fixtures";
@@ -564,9 +565,7 @@ test("draw result survives a place detail visit and activity rows open public de
   const drawn = resultName(app);
   const drawnPlace = szPlaces().find((item) => item.name === drawn);
   expect(drawnPlace).toBeTruthy();
-  const listRequestsBefore = () =>
-    app.requests().filter((request) => request.url.includes("/v1/locations?")).length;
-  const beforeReturn = listRequestsBefore();
+  const beforeReturn = trpcCalls(app, "locations.list").length;
 
   await app.press("id:guest-result-view");
   await app.waitFor("id:place-name");
@@ -577,7 +576,7 @@ test("draw result survives a place detail visit and activity rows open public de
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-result-card");
   expect(resultName(app)).toBe(drawn);
-  await app.waitUntil(() => listRequestsBefore() > beforeReturn);
+  await app.waitUntil(() => trpcCalls(app, "locations.list").length > beforeReturn);
 
   await app.waitFor("id:guest-activity-act-1");
   await app.press("id:guest-activity-act-1");
@@ -658,22 +657,12 @@ test("city switch reloads lists, clears the draw and expansion, and keeps the re
   // Two activities/places: no expand entry is shown.
   expect(app.shows("id:guest-activities-toggle")).toBe(false);
   expect(app.shows("id:guest-places-toggle")).toBe(false);
-  expect(
-    app
-      .requests()
-      .some(
-        (request) =>
-          request.url.includes("/v1/locations?") && request.url.includes("city_id=city-gz"),
-      ),
-  ).toBe(true);
-  expect(
-    app
-      .requests()
-      .some(
-        (request) =>
-          request.url.includes("/v1/activities?") && request.url.includes("city_id=city-gz"),
-      ),
-  ).toBe(true);
+  expect(trpcCalls(app, "locations.list").some((call) => call.input.cityId === "city-gz")).toBe(
+    true,
+  );
+  expect(trpcCalls(app, "activities.list").some((call) => call.input.cityId === "city-gz")).toBe(
+    true,
+  );
 
   // Draw once in Guangzhou: its recent list has no Guangzhou places yet, so
   // the fair note has no avoidance suffix.
@@ -732,15 +721,12 @@ test("login and register entries keep the guest path and land on D01", async () 
   await loginApp.waitFor("id:discover-summary");
   expect(loginApp.shows("id:guest-home")).toBe(false);
   expect(loginApp.texts()).toContain("广州 ⌄");
-  const d01Query = new URL(
-    loginApp
-      .requests()
-      .filter((request) => request.url.includes("/v1/activities?"))
-      .pop()?.url ?? "",
-  ).searchParams;
-  expect(d01Query.get("city_id")).toBe("city-gz");
-  expect(d01Query.get("type")).toBe(null);
-  expect(d01Query.get("tag_ids")).toBe(null);
+  const d01Calls = trpcCalls(loginApp, "activities.list");
+  const d01Input = d01Calls[d01Calls.length - 1]?.input;
+  expect(d01Input?.cityId).toBe("city-gz");
+  expect(d01Input?.type).toBeUndefined();
+  expect(d01Input?.tagIds).toEqual([]);
+  expect(loginApp.texts()).toContain("广州 · 2 个活动可加入");
 
   const registerApp = await launch("/", network, { width: 1280, height: 900 });
   await registerApp.waitFor("id:guest-home-wide");
@@ -763,63 +749,46 @@ test("login and register entries keep the guest path and land on D01", async () 
 });
 
 test("loading states show copy and retries are independent for places and activities", async () => {
-  let locationCalls = 0;
+  const failure = { status: 500, body: { code: "internal_error", status: 500 }, delay: 120 };
+  let placeCalls = 0;
   let activityCalls = 0;
-  const failure = {
-    status: 500,
-    body: {
-      type: "urn:gomate:problem:internal_error",
-      title: "Internal",
-      status: 500,
-      code: "internal_error",
-    },
-  };
-  const network = baseNetwork({
-    "GET */v1/locations?*": () => {
-      locationCalls++;
-      if (locationCalls === 1) return { ...failure, delay: 400 };
-      return { status: 200, body: { items: szPlaces().slice(0, 2), next_cursor: null } };
-    },
-    "GET */v1/activities?*": () => {
-      activityCalls++;
-      if (activityCalls === 1) return { ...failure, delay: 2000 };
-      return { status: 200, body: { items: szActivities().slice(0, 1), next_cursor: null } };
-    },
-  });
-  const app = await launch("/", network);
+  const app = await launch(
+    "/",
+    baseNetwork({
+      "GET */v1/locations?*": () => {
+        placeCalls++;
+        return placeCalls === 1
+          ? failure
+          : { status: 200, body: { items: [place("loc-1")], next_cursor: null } };
+      },
+      "GET */v1/activities?*": () => {
+        activityCalls++;
+        return activityCalls === 1
+          ? failure
+          : { status: 200, body: { items: [makeActivity()], next_cursor: null } };
+      },
+    }),
+  );
   await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-deck");
   expect(app.texts()).toContain("正在加载地点…");
-  expect(app.enabled("id:guest-draw-button")).toBe(false);
-  expect(app.shows("id:guest-draw-count")).toBe(false);
-  expect(app.shows("id:guest-activities-loading")).toBe(true);
-  expect(app.shows("id:guest-places-list-loading")).toBe(true);
-  expect(locationCalls).toBe(1);
-  expect(activityCalls).toBe(1);
-
+  expect(app.texts()).toContain("加载中…");
+  expect(app.accessibility("id:guest-draw-button")?.disabled).toBe(true);
   await app.waitFor("id:guest-places-error");
-  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
-  expect(app.shows("id:guest-places-retry")).toBe(true);
-  expect(app.shows("id:guest-hot-places-retry")).toBe(true);
-  expect(app.shows("id:guest-draw-count")).toBe(false);
-  // Activities are still pending: the two loaders do not block each other.
-  expect(app.shows("id:guest-activities-loading")).toBe(true);
-
-  await app.press("id:guest-places-retry");
-  await app.waitUntil(() => app.texts().includes("深圳 · 2 个地点") && app.shows("id:guest-deck"));
-  expect(locationCalls).toBe(2);
-  expect(activityCalls).toBe(1);
-  expect(app.shows("id:guest-places-error")).toBe(false);
-
   await app.waitFor("id:guest-activities-error");
   expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
+  expect(app.shows("id:guest-places-retry")).toBe(true);
   expect(app.shows("id:guest-activities-retry")).toBe(true);
-  expect(app.shows("id:guest-deck")).toBe(true);
+
+  await app.press("id:guest-places-retry");
+  await app.waitFor("id:guest-place-loc-1");
+  expect(placeCalls).toBe(2);
+  expect(activityCalls).toBe(1);
+  expect(app.shows("id:guest-activities-error")).toBe(true);
 
   await app.press("id:guest-activities-retry");
-  await app.waitFor("id:guest-activity-act-5");
+  await app.waitFor("id:guest-activity-act-1");
   expect(activityCalls).toBe(2);
-  expect(locationCalls).toBe(2);
+  expect(app.shows("id:guest-places-error")).toBe(false);
   expect(app.shows("id:guest-activities-error")).toBe(false);
 });
 

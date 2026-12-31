@@ -12,6 +12,7 @@ import {
   makeViewer as viewer,
   openTestApp,
   problem,
+  trpcCalls,
   type Net,
   type Req,
 } from "./test-fixtures";
@@ -133,12 +134,22 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(firstQuery.get("cursor")).toBe(null);
   expect(firstQuery.get("type")).toBe(null);
   expect(firstQuery.get("tag_ids")).toBe(null);
+  const firstTrpcInput = trpcCalls(app, "activities.list")[0]?.input;
+  expect(firstTrpcInput).toMatchObject({
+    cityId: "city-sz",
+    tagIds: [],
+    cursor: null,
+    limit: 20,
+  });
 
   await app.waitFor("id:discover-load-more");
   await app.press("id:discover-load-more");
   await app.waitFor("id:activity-card-act-4");
   expect(app.texts()).toContain("深圳 · 4 个活动可加入");
   expect(new URL(listRequests[1] ?? "").searchParams.get("cursor")).toBe("cur-2");
+  expect(trpcCalls(app, "activities.list").some((call) => call.input.cursor === "cur-2")).toBe(
+    true,
+  );
   expect(app.shows("id:discover-load-more")).toBe(false);
   expect(app.shows("id:discover-end")).toBe(true);
 
@@ -156,6 +167,11 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(typeQuery.get("type")).toBe("citywalk");
   expect(typeQuery.get("city_id")).toBe("city-sz");
   expect(app.texts()).toContain("筛选：城市漫步");
+  expect(trpcCalls(app, "activities.list").at(-1)?.input).toMatchObject({
+    cityId: "city-sz",
+    type: "citywalk",
+    tagIds: [],
+  });
 
   // Return to the all-types tab, then apply a tag filter through the tag sheet.
   await app.press("id:filter-type-all");
@@ -176,6 +192,10 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(app.shows("id:tag-sheet")).toBe(false);
   expect(app.accessibility("id:filter-tag-tag-1")?.selected).toBe(true);
   expect(app.shows("id:filter-common-tag-tag-1")).toBe(false);
+  expect(trpcCalls(app, "activities.list").at(-1)?.input).toMatchObject({
+    cityId: "city-sz",
+    tagIds: ["tag-1"],
+  });
 
   // Type + tag with no matches shows the empty state and clears filters.
   await app.press("id:filter-type-hiking");
@@ -203,12 +223,8 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   );
   const lastQuery = new URL(listRequests[listRequests.length - 1] ?? "").searchParams;
   expect(lastQuery.get("city_id")).toBe("city-sz");
-  expect(requestsWith(app, "/v1/activities?")).toBeGreaterThan(listRequests.length - 1);
+  expect(trpcCalls(app, "activities.list").at(-1)?.input.cityId).toBe("city-sz");
 });
-
-function requestsWith(app: { requests: () => { url: string }[] }, part: string): number {
-  return app.requests().filter((request) => request.url.includes(part)).length;
-}
 
 test("D01W wide discover: top nav + split panes, guide while unselected, selection loads detail, resize keeps row", async () => {
   const a1 = activity({ id: "act-1" });
@@ -403,15 +419,9 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   expect(app.texts()).toContain("这里的活动");
   expect(app.texts()).toContain("2 个活动");
   await app.waitFor("id:activity-card-act-2");
-  const placeActivitiesQuery = new URL(
-    app
-      .requests()
-      .find(
-        (request) =>
-          request.url.includes("/v1/activities?") && request.url.includes("location_id=loc-1"),
-      )?.url ?? "",
-  ).searchParams;
-  expect(placeActivitiesQuery.get("location_id")).toBe("loc-1");
+  expect(trpcCalls(app, "activities.list").some((call) => call.input.locationId === "loc-1")).toBe(
+    true,
+  );
 
   await app.press("id:activity-card-act-1");
   await app.waitFor("id:activity-title");
@@ -433,12 +443,9 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   await emptyApp.press("id:place-see-all");
   await emptyApp.waitFor("id:activity-card-act-1");
   expect(
-    emptyApp
-      .requests()
-      .some(
-        (request) =>
-          request.url.includes("/v1/activities?") && request.url.includes("city_id=city-sz"),
-      ),
+    trpcCalls(emptyApp, "activities.list").some(
+      (call) => call.input.cityId === "city-sz" && call.input.locationId === undefined,
+    ),
   ).toBe(true);
 });
 
@@ -966,10 +973,7 @@ test("join error activity_full maps the copy, refreshes the detail and hides the
   await app.waitFor("id:cannot-join");
   expect(app.shows("id:join")).toBe(false);
   expect(app.texts()).toContain("已满员 · 5/5 人");
-  const detailGets = app
-    .requests()
-    .filter((request) => request.method === "GET" && request.url.endsWith("/v1/activities/act-1"));
-  expect(detailGets.length).toBe(2);
+  expect(trpcCalls(app, "activities.get").length).toBe(2);
 });
 
 test("join maps removed_cannot_rejoin and recruitment_closed, refreshing the detail each time", async () => {
