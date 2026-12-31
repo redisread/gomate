@@ -83,7 +83,7 @@ jobs:
       - name: Set up NSH
         uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: v0.11.0
+          version: v0.12.0
           components: ios
 
       - name: Install dependencies

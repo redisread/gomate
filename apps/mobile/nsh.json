@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "gomate-native": { "path": "../../ext/gomate-native" },
-    "nsh-extra": { "version": "0.11.0", "features": ["share"] }
+    "nsh-extra": { "version": "0.12.0", "features": ["share"] }
   },
   "ios": {
     "infoPlist": {

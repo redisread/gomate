@@ -28,7 +28,7 @@
 
 ### 3.1 接入方式
 
-NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cssVars` 格式的 JSON，类名直接使用 token（`bg-background`、`bg-primary`、`border-border`、`rounded-(--radius-card)`、`bg-(--amber-ink)` 等），TSX 里可用 `token("amber-ink")`。已在本地用 nsh 0.11.0 实测通过：**相对路径跨目录引用主题文件可用**（`"theme": "../../packages/app/theme.json"`），自定义 token 与 `"tailwind".shadow` 自定义阴影类（`shadow-card`）均可用。
+NSH 0.12.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cssVars` 格式的 JSON，类名直接使用 token（`bg-background`、`bg-primary`、`border-border`、`rounded-(--radius-card)`、`bg-(--amber-ink)` 等），TSX 里可用 `token("amber-ink")`。已在本地用 nsh 0.12.0 实测通过：**相对路径跨目录引用主题文件可用**（`"theme": "../../packages/app/theme.json"`），自定义 token 与 `"tailwind".shadow` 自定义阴影类（`shadow-card`）均可用。
 
 - 新增 `packages/app/theme.json`（内容见 §3.2），作为全产品唯一颜色与圆角来源。
 - `apps/web/nsh.json`、`apps/mobile/nsh.json` 都加：
@@ -275,6 +275,6 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 ## 9. 实现注意事项
 
-- `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.11.0 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
+- `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.12.0 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
 - `shadow-*` 类、`border-[1.5px]` 任意值若在宿主不生效，按 §3.2 / §4.2 的退路处理。
 - 两个 `nsh.json` 都改了配置，主题在手机与 Web 共用的 `packages/app` 中生效；Web 与 Mobile 由 native CI 覆盖。

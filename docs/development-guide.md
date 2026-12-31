@@ -6,7 +6,7 @@
 
 - Node.js 22 或更高版本
 - pnpm 11，版本以根目录 `package.json` 的 `packageManager` 为准
-- NSH v0.11.0，并安装 Web 组件
+- NSH v0.12.0，并安装 Web 组件
 - 编译原生宿主或 `ext/gomate-native` 时，还需要 Rust stable 与 [huacnlee/cargo](https://github.com/huacnlee/cargo)，详见 [AGENTS.md](../AGENTS.md) 的「原生构建与 Rust 工具链」
 
 ## 首次准备
