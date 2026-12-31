@@ -9,5 +9,6 @@
 - [我的资料页](profile.md) — 只读资料页、编辑态和账号设置
 - [分享海报](share-poster.md) — 海报渲染器冻结约定和 golden 防回归规则
 - [暖色主题](warm-theme.md) — 全产品颜色、形状、组件和无障碍 token
+- [Liquid Glass](liquid-glass.md) — Mobile 原生玻璃材质的范围、tint、边缘、性能与可访问性规范
 
 `packages/app/theme.json` 是主题颜色与圆角 token 的唯一实现来源。设计文档描述产品约定，代码和测试是行为细节的最终验证来源。
