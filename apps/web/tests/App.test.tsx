@@ -1,6 +1,5 @@
-import "./trpc-fixture";
 import { expect, test } from "nsh/test";
-import { openDeterministic as open } from "./test-fixtures";
+import { openDeterministic as open, trpcCalls } from "./test-fixtures";
 import type { ActivityDetail, ActivityViewer } from "@gomate/app/core";
 import { SESSION_U1 } from "./test-fixtures";
 
@@ -192,6 +191,7 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
     `POST activities/${ACTIVITY_ID}/join`,
     `GET activities/${ACTIVITY_ID}/members`,
   ]);
+  expect(trpcCalls(app, "activities.get").length).toBe(2);
 });
 
 test("join refreshes on plan_changed and keeps the join explicit", async () => {
@@ -223,15 +223,7 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
   await app.waitFor("id:action-error");
   expect(app.texts()).toContain("活动信息刚刚有变化，已刷新最新信息，请确认后再加入");
   // The detail is reloaded so the next join uses the new plan revision.
-  const gets = app
-    .requests()
-    .filter(
-      (r) =>
-        r.method === "GET" &&
-        r.url.includes(`/v1/activities/${ACTIVITY_ID}`) &&
-        !r.url.endsWith("/members"),
-    );
-  expect(gets.length).toBe(0);
+  expect(trpcCalls(app, "activities.get").length).toBe(2);
 });
 
 test("a failed sign-in shows the mapped message and stays on the login page", async () => {

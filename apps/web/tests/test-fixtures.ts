@@ -179,18 +179,30 @@ function trpcPath(procedure: string, input: Record<string, unknown>): string {
 export interface TrpcCall {
   procedure: string;
   input: Record<string, unknown>;
+  request: { method: string; url: string };
 }
 
-const TRPC_CALLS = Symbol.for("gomate.test.trpcCalls");
-
-function trpcCalls(): TrpcCall[] {
-  const global = globalThis as typeof globalThis & { [TRPC_CALLS]?: TrpcCall[] };
-  global[TRPC_CALLS] ??= [];
-  return global[TRPC_CALLS]!;
-}
-
-export function trpcCallsFor(procedure?: string): TrpcCall[] {
-  return trpcCalls().filter((call) => procedure === undefined || call.procedure === procedure);
+export function trpcCalls(
+  app: { requests: () => { method: string; url: string }[] },
+  procedure?: string,
+): TrpcCall[] {
+  const calls: TrpcCall[] = [];
+  for (const request of app.requests()) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/v1/trpc/")) continue;
+    const procedures = (url.pathname.split("/v1/trpc/")[1] ?? "").split(",");
+    const encoded = url.searchParams.get("input");
+    const inputs = encoded ? (JSON.parse(encoded) as Record<string, { json?: unknown }>) : {};
+    for (const [index, name] of procedures.entries()) {
+      const entry = inputs[String(index)] ?? (procedures.length === 1 ? inputs : undefined);
+      const input = (
+        entry && typeof entry === "object" && "json" in entry ? entry.json : (entry ?? {})
+      ) as Record<string, unknown>;
+      if (procedure === undefined || procedure === name)
+        calls.push({ procedure: name, input, request });
+    }
+  }
+  return calls;
 }
 
 function trpcNetwork(network: Net): Net {
@@ -212,7 +224,6 @@ function trpcNetwork(network: Net): Net {
           ? inputEntry.json
           : (inputEntry ?? {})
       ) as Record<string, unknown>;
-      trpcCalls().push({ procedure, input });
       const restUrl = new URL(trpcPath(procedure, input), request.url);
       const fixture = networkMatch(network, "GET", restUrl.toString());
       if (fixture === undefined) {

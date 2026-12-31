@@ -1,4 +1,3 @@
-import "./trpc-fixture";
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import { wgs84ToGcj02 } from "@gomate/app/places";

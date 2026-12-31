@@ -1,4 +1,3 @@
-import "./trpc-fixture";
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
 import type { AccessibilityNode } from "nsh/test";
@@ -11,6 +10,7 @@ import {
   ORIGIN,
   makeActivity,
   makePlace as place,
+  trpcCalls,
   type Net,
   type Req,
 } from "./test-fixtures";

@@ -1,4 +1,3 @@
-import "./trpc-fixture";
 import { SESSION_U1 } from "./test-fixtures";
 import { expect, test } from "nsh/test";
 import { openDeterministic as open } from "./test-fixtures";
