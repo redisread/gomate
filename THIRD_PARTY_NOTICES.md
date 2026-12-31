@@ -18,8 +18,8 @@ GoMate 使用的第三方依赖保留各自上游项目的版权与许可证。�
 | `maplibre-gl` | `6.23.1` | BSD-3-Clause | [maplibre/maplibre-gl-js](https://github.com/maplibre/maplibre-gl-js) |
 | `qrcode-generator` | `2.0.4` | MIT | [kazuhikoarase/qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) |
 | `base64` | `0.22.1` | MIT / Apache-2.0 | [rust-base64](https://github.com/marshallpierce/rust-base64) |
-| `nsh-core` | `0.11.1` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
-| `nsh-extra` | `0.11.0` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
+| `nsh-core` | `0.12.0` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
+| `nsh-extra` | `0.12.0` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
 | `rusqlite` | `0.44.0` | MIT | [rusqlite/rusqlite](https://github.com/rusqlite/rusqlite) |
 | `serde_json` | `1.0.157` | MIT / Apache-2.0 | [serde-rs/json](https://github.com/serde-rs/json) |
 | `security-framework` | `3.7.0` | MIT / Apache-2.0 | [rust-security-framework](https://github.com/kornelski/rust-security-framework) |
@@ -32,7 +32,7 @@ GoMate 使用的第三方依赖保留各自上游项目的版权与许可证。�
 | `keyring-core` | `1` | MIT / Apache-2.0 | [open-source-cooperative/keyring-core](https://github.com/open-source-cooperative/keyring-core) |
 | `android-native-keyring-store` | `2` | MIT / Apache-2.0 | [open-source-cooperative/android-native-keyring-store](https://github.com/open-source-cooperative/android-native-keyring-store) |
 | `ndk-context` | `0.1.1` | MIT / Apache-2.0 | [rust-windowing/android-ndk-rs](https://github.com/rust-windowing/android-ndk-rs) |
-| `nsh-platform-android` | `0.11.1` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
+| `nsh-platform-android` | `0.12.0` | Apache-2.0 | [longbridge/nsh](https://github.com/longbridge/nsh) |
 
 `security-framework`、`objc2-*`、`keyring-core`、`android-native-keyring-store` 和 `nsh-platform-android` 只在对应平台构建时启用。许可证版本以上游包和当前锁文件为准。
 

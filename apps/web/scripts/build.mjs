@@ -33,7 +33,7 @@ const IOS_HEAD_META = [
 ].join("\n");
 
 /**
- * Deterministic post-processing of NSH's `index.html`: NSH 0.11.0 has no
+ * Deterministic post-processing of NSH's `index.html`: NSH 0.12.0 has no
  * `nsh.json` key for the document language or the iOS standalone meta tags, and
  * its `theme-color` follows the default light `#ffffff` rather than the warm
  * app background. Everything else (manifest/favicon/apple-touch-icon links,
@@ -518,7 +518,7 @@ function run() {
   });
 
   if (result.error) {
-    console.error(`Could not run the nsh CLI (install NSH v0.11.0 first): ${result.error.message}`);
+    console.error(`Could not run the nsh CLI (install NSH v0.12.0 first): ${result.error.message}`);
     process.exit(1);
   }
   if (result.status !== 0) process.exit(result.status ?? 1);

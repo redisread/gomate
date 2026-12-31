@@ -22,7 +22,7 @@ description: 在真实 iOS Simulator 上验证 GoMate 原生客户端的 UIKit /
 - **Xcode + iOS Simulator runtime**：`xcodebuild -downloadPlatform iOS`；`xcrun simctl list devices available` 能看到可用 iPhone。
 - **Rust 模拟器 target**：`rustup target add aarch64-apple-ios-sim`。`apps/mobile` 依赖自有 Rust crate `ext/gomate-native`，`nsh run/test --target ios` 会用它构建应用自己的 iOS 开发宿主（不是共享预编译宿主），所以比纯 TSX 应用多一次 Rust 编译。真机打包另需 `aarch64-apple-ios`（`native-nightly.yml` 已有）。
 - **RUSTFMT**：PATH 里要有 `rustfmt`；必要时 `export RUSTFMT="$(command -v rustfmt)"`（iOS 构建含 Rust 时 NSH 会找 rustfmt，见任务 #10 / #6802；`native-nightly.yml` 已显式导出）。
-- **NSH**：当前仓库固定 `v0.11.0`（`native-nightly.yml` 的 `setup-nsh`）。本机 `nsh --version` 应一致；不一致先对齐版本再排查。
+- **NSH**：当前仓库固定 `v0.12.0`（`native-nightly.yml` 的 `setup-nsh`）。本机 `nsh --version` 应一致；不一致先对齐版本再排查。
 - **Cargo**：本机按 AGENTS.md 使用 huacnlee/cargo；原生编译一律 `CARGO_BUILD_JOBS=4`。
 - **共享构建机锁**：开始前按现有习惯 `mkdir /tmp/gomate-mac.lock` 并写入 owner，结束立即 `rm -rf /tmp/gomate-mac.lock`（占不到就等待或看 CI）。
 - **截图目录已 gitignore**：`apps/mobile/.nsh/` 在 `apps/mobile/.gitignore` 里，截图放 `apps/mobile/.nsh/ios-screenshots/`，**不要提交 PNG**。
@@ -175,7 +175,7 @@ test("...", async () => {
 
 ## 7. 实测记录（2026-12-21，Victor-Mac-mini）
 
-历史环境记录（2026-12-21，NSH 升级前）：macOS 26.6.1 (25G76)、Xcode 27.3 (27C47)、nsh 0.10.1 (b799cb0)、iPhone 18 Pro 模拟器（iOS 27.0，UDID `3A731D56-32DA-48BF-BCE0-3E40C51F7E8D`）、共享构建机锁 + `CARGO_BUILD_JOBS=4`。当前仓库固定 NSH v0.11.0，参见 §1。
+历史环境记录（2026-12-21，NSH 升级前）：macOS 26.6.1 (25G76)、Xcode 27.3 (27C47)、nsh 0.10.1 (b799cb0)、iPhone 18 Pro 模拟器（iOS 27.0，UDID `3A731D56-32DA-48BF-BCE0-3E40C51F7E8D`）、共享构建机锁 + `CARGO_BUILD_JOBS=4`。当前仓库固定 NSH v0.12.0，参见 §1。
 
 - **冷跑耗时**（首次编译 iOS 模拟器开发宿主，当时测试文件只有 2 个用例）：总 `10m 1s`；Rust 开发宿主 `Built the development host for the iOS simulator (9m 33s)`（cargo `Finished dev profile in 9m 31s`）；用例 `4.7s` + `10.4s`。
 - **热跑耗时**（缓存后，最终 3 个用例）：总 `26s`、`3 tests: 3 passed, 0 failed (25.4s)`；单用例 `3.5s` / `9.7s` / `9.4s`。
