@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { openDeterministic as open } from "./test-fixtures";
+import { openDeterministic as open, trpcCalls } from "./test-fixtures";
 import type { StubRequest, StubResponse } from "nsh/test";
 
 // The mobile host runs without origin overrides. All requests use network stubs.
@@ -195,7 +195,7 @@ test("native defaults ignore preview tokens and share production Web links", asy
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:share-activity");
-  expect(app.requests().some((request) => request.url.endsWith("/join"))).toBe(false);
+  expect(trpcCalls(app, "activities.join")).toHaveLength(0);
   await app.press("id:share-activity");
   await app.waitFor("id:share-url");
   expect(app.texts()).toContain(`${AUTH}/activities/act-1`);
@@ -233,6 +233,7 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
 
   await app.type("id:email", "linmo@example.com");
   await app.type("id:password", "secret123");
+  const beforeSignedInRequests = app.requests().length;
   await app.press("id:sign-in");
   // The login page's own button shows the in-flight state.
   await app.waitFor("text:登录中…");
@@ -252,17 +253,17 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-m1");
 
-  const signedInRequests = app
+  const signedInTrpcRequests = app
     .requests()
-    .slice(app.requests().findIndex((r) => r.url.endsWith("/v1/me")));
-  expect(signedInRequests.length).toBeGreaterThan(0);
-  for (const request of signedInRequests) {
-    expect(request.url.startsWith(API)).toBe(true);
-    expect(header(request, "authorization")).toBe("Bearer at-m1");
+    .slice(beforeSignedInRequests)
+    .filter((request) => request.url.includes("/v1/trpc/"));
+  expect(signedInTrpcRequests.length).toBeGreaterThan(0);
+  for (const request of signedInTrpcRequests) {
+    expect(request.url.startsWith(`${API}/v1/trpc/`)).toBe(true);
+    expect(header(request as Req, "authorization")).toBe("Bearer at-m1");
   }
-  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
-  expect(header(meRequest as Req, "authorization")).toBe("Bearer at-m1");
-  expect(app.requests().some((r) => r.url.startsWith(`${API}/v1/activities?`))).toBe(true);
+  expect(trpcCalls(app, "me.get").length).toBeGreaterThan(0);
+  expect(trpcCalls(app, "activities.list").length).toBeGreaterThan(0);
 });
 
 test("switching the in-app form to sign-up posts to the native sign-up endpoint and lands signed in", async () => {
@@ -307,7 +308,7 @@ test("switching the in-app form to sign-up posts to the native sign-up endpoint 
   expect(store.data.get(TOKEN_KEY)).toBe("rt-new");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-new");
-  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
+  const meRequest = trpcCalls(app, "me.get")[0]?.request;
   expect(header(meRequest as Req, "authorization")).toBe("Bearer at-new");
 });
 
@@ -332,7 +333,7 @@ test("wrong password shows the mapped copy and leaves the guest session untouche
   expect(app.enabled("id:sign-in")).toBe(true);
   expect(store.data.size).toBe(0);
   expect(store.calls.some((call) => call.op === "set")).toBe(false);
-  expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+  expect(trpcCalls(app, "me.get")).toHaveLength(0);
   expect(app.openedUrls().length).toBe(0);
 });
 
@@ -415,7 +416,7 @@ test("restore rotates the stored refresh token and signs into discover; an inval
   await app.waitFor("id:app-shell");
   await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
   expect(store.data.get(TOKEN_KEY)).toBe("rt-r");
-  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
+  const meRequest = trpcCalls(app, "me.get")[0]?.request;
   expect(header(meRequest as Req, "authorization")).toBe("Bearer at-r");
 
   const dead = fakeStore({ [TOKEN_KEY]: "rt-dead" });
@@ -460,7 +461,7 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
     { token: "rt-m2", token_type_hint: "refresh_token", client_id: "gomate-native" },
   ]);
   expect(store.data.size).toBe(0);
-  expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+  expect(trpcCalls(app, "me.get")).toHaveLength(0);
   expect(JSON.stringify(store.calls)).not.toContain("at-m2");
 });
 
@@ -506,8 +507,10 @@ test("401 rotates the refresh token once for concurrent requests and retries wit
   expect(store.data.get(TOKEN_KEY)).toBe("rt-new");
   expect(unreadAttempts).toBe(2);
   expect(citiesAttempts).toBe(2);
-  const retried = app.requests().filter((r) => r.url.endsWith("/v1/me/unread"));
-  expect(retried.some((r) => header(r, "authorization") === "Bearer at-new")).toBe(true);
+  const retried = trpcCalls(app, "me.unread");
+  expect(
+    retried.some((call) => header(call.request as Req, "authorization") === "Bearer at-new"),
+  ).toBe(true);
 });
 
 test("a failed refresh signs out: guest home shows the notice and the keychain entry is cleared", async () => {
@@ -594,11 +597,7 @@ test("signed-in discover reads the stored city and a city switch persists it thr
 
   await app.waitFor("id:app-shell");
   await app.waitUntil(() =>
-    app.requests().some((r) => {
-      if (!r.url.includes("/v1/activities?")) return false;
-      const cityId = new URL(r.url).searchParams.get("city_id");
-      return cityId === "city-sz";
-    }),
+    trpcCalls(app, "activities.list").some((call) => call.input.cityId === "city-sz"),
   );
   expect(app.texts().some((text) => text.includes("深圳"))).toBe(true);
 
@@ -608,10 +607,7 @@ test("signed-in discover reads the stored city and a city switch persists it thr
   await app.press("id:city-apply");
   await app.waitUntil(() => app.storage()["gm:city-id"] === "city-sh");
   await app.waitUntil(() =>
-    app.requests().some((r) => {
-      if (!r.url.includes("/v1/activities?")) return false;
-      return new URL(r.url).searchParams.get("city_id") === "city-sh";
-    }),
+    trpcCalls(app, "activities.list").some((call) => call.input.cityId === "city-sh"),
   );
 });
 

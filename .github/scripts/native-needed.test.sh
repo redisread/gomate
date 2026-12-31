@@ -53,8 +53,10 @@ run_case "pull_request: markdown-only skips native and Rust" "false false false"
   $'README.md\napps/mobile/README.md\npackages/app/README.md\n' 0
 run_case "pull_request: web-only skips native and Rust" "false false false" pull_request 7 "" "" \
   $'apps/web/App.tsx\n' 0
-run_case "pull_request: API and api-client-only skip native" "false false false" pull_request 7 "" "" \
+run_case "pull_request: API and api-client changes run native but skip Rust" "true false false" pull_request 7 "" "" \
   $'apps/api/src/http/app.ts\npackages/api-client/src/client.ts\n' 0
+run_case "pull_request: shared tRPC app contract changes run native but skip Rust" "true false false" pull_request 7 "" "" \
+  $'packages/app/src/app/api.ts\npackages/api-contract/src/router.ts\n' 0
 run_case "pull_request: ordinary shared app TS skips native" "false false false" pull_request 7 "" "" \
   $'packages/app/src/screens/DiscoverScreen.tsx\n' 0
 run_case "pull_request: mobile TS runs native but skips Rust" "true false false" pull_request 7 "" "" \
