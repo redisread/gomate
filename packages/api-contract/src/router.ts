@@ -9,7 +9,12 @@ import {
   ActivityPlanRevisionInputSchema,
   ActivityPublicSchema,
   ActivityTypeSchema,
+  AppearanceSchema,
+  AskHostResultSchema,
+  BlockedUserSchema,
   CitySchema,
+  ConversationListSchema,
+  ConversationSchema,
   LocationPublicSchema,
   MeSchema,
   MyActivitiesInputSchema,
@@ -17,7 +22,16 @@ import {
   PatchActivityInputSchema,
   PublishActivityInputSchema,
   RemoveMemberResultSchema,
+  MessageListSchema,
+  MessageReportResultSchema,
+  NoticeListSchema,
+  NoticeReadAllResultSchema,
+  NoticeReadResultSchema,
+  NoticeSchema,
+  ReadStateSchema,
+  SendMessageResultSchema,
   TagSchema,
+  UnreadTotalsSchema,
 } from "./schemas";
 
 const ActivitiesListInputSchema = z.object({
@@ -55,6 +69,79 @@ const LocationsListOutputSchema = z.object({
 });
 const IdInputSchema = z.object({ id: z.string().min(1) });
 
+const PatchMeInputSchema = z
+  .object({
+    nickname: z.string().optional(),
+    bio: z.string().nullable().optional(),
+    gender: z.enum(["male", "female", "other"]).nullable().optional(),
+    appearance: AppearanceSchema.optional(),
+  })
+  .strict();
+const SeedInputSchema = z
+  .object({
+    seed: z
+      .string()
+      .regex(
+        /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[A-Za-z0-9]{32})$/u,
+      ),
+  })
+  .strict();
+const UserInputSchema = z.object({ userId: z.string().min(1) }).strict();
+const ConversationListInputSchema = z
+  .object({
+    limit: z.number().int().min(1).max(50).default(20),
+    cursor: z.string().nullable().default(null),
+    updatedSince: z.string().datetime({ offset: true }).nullable().default(null),
+  })
+  .strict();
+const ConversationIdInputSchema = z.object({ id: z.string().min(1) }).strict();
+const AnnouncementInputSchema = z
+  .object({ id: z.string().min(1), body: z.string().nullable() })
+  .strict();
+const ReadConversationInputSchema = z
+  .object({
+    id: z.string().min(1),
+    lastReadMessageId: z.string().regex(/^\d+$/u),
+    joinNo: z.number().int().min(1).optional(),
+  })
+  .strict();
+const MessagesListInputSchema = z
+  .object({
+    conversationId: z.string().min(1),
+    limit: z.number().int().min(1).max(50).default(30),
+    before: z.string().regex(/^\d+$/u).nullable().default(null),
+    after: z.string().regex(/^\d+$/u).nullable().default(null),
+  })
+  .strict();
+const SendMessageInputSchema = z
+  .object({
+    conversationId: z.string().min(1),
+    opKey: z.string().min(1),
+    body: z.string(),
+    contextActivityId: z.string().min(1).nullable().default(null),
+  })
+  .strict();
+const AskHostInputSchema = z
+  .object({
+    activityId: z.string().min(1),
+    opKey: z.string().min(1),
+    body: z.string(),
+  })
+  .strict();
+const ReportMessageInputSchema = z
+  .object({
+    messageId: z.string().min(1),
+    messageReason: z.enum(["spam", "harassment", "unsafe", "other"]),
+    note: z.string().max(200).optional(),
+  })
+  .strict();
+const NoticeListInputSchema = z
+  .object({
+    limit: z.number().int().min(1).max(50).default(20),
+    cursor: z.string().nullable().default(null),
+  })
+  .strict();
+
 export type Me = z.infer<typeof MeSchema>;
 export type ActivityPublic = z.infer<typeof ActivityPublicSchema>;
 export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
@@ -75,9 +162,31 @@ export type LocationsList = {
   items: LocationPublic[];
   next_cursor: string | null;
 };
+export type PatchMeInput = z.infer<typeof PatchMeInputSchema>;
+export type ConversationListInput = z.infer<typeof ConversationListInputSchema>;
+export type AnnouncementInput = z.infer<typeof AnnouncementInputSchema>;
+export type ReadConversationInput = z.infer<typeof ReadConversationInputSchema>;
+export type MessagesListInput = z.infer<typeof MessagesListInputSchema>;
+export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
+export type AskHostInput = z.infer<typeof AskHostInputSchema>;
+export type ReportMessageInput = z.infer<typeof ReportMessageInputSchema>;
+export type NoticeListInput = z.infer<typeof NoticeListInputSchema>;
+export type Unread = z.infer<typeof UnreadTotalsSchema>;
+export type BlockedUsers = { items: z.infer<typeof BlockedUserSchema>[] };
+export type ConversationList = z.infer<typeof ConversationListSchema>;
+export type Conversation = z.infer<typeof ConversationSchema>;
+export type MessageList = z.infer<typeof MessageListSchema>;
+export type ReadState = z.infer<typeof ReadStateSchema>;
+export type SendMessageResult = z.infer<typeof SendMessageResultSchema>;
+export type AskHostResult = z.infer<typeof AskHostResultSchema>;
+export type MessageReportResult = z.infer<typeof MessageReportResultSchema>;
+export type NoticeList = z.infer<typeof NoticeListSchema>;
+export type NoticeReadResult = z.infer<typeof NoticeReadResultSchema>;
+export type NoticeReadAllResult = z.infer<typeof NoticeReadAllResultSchema>;
 
 export interface ApiContractContext {
   requestId: string;
+  requestIp: string;
   userId: string | null;
   meGet: () => Promise<Me>;
   catalogCities: () => Promise<{ items: City[] }>;
@@ -116,6 +225,26 @@ export interface ApiContractContext {
   ) => Promise<z.infer<typeof RemoveMemberResultSchema>>;
   locationsList: (input: LocationsListInput) => Promise<LocationsList>;
   locationsGet: (id: string) => Promise<LocationPublic>;
+  mePatch: (input: PatchMeInput) => Promise<Me>;
+  meDeleteAvatar: () => Promise<Me>;
+  meSaveGeneratedAvatar: (seed: string) => Promise<Me>;
+  meSendVerificationEmail: () => Promise<null>;
+  meUnread: () => Promise<Unread>;
+  meListBlocks: () => Promise<BlockedUsers>;
+  meBlockUser: (userId: string) => Promise<null>;
+  meUnblockUser: (userId: string) => Promise<null>;
+  conversationsList: (input: ConversationListInput) => Promise<ConversationList>;
+  conversationGet: (id: string) => Promise<Conversation>;
+  conversationAnnouncement: (id: string, body: string | null) => Promise<Conversation>;
+  conversationRead: (id: string, input: ReadConversationInput) => Promise<ReadState>;
+  messagesList: (conversationId: string, input: MessagesListInput) => Promise<MessageList>;
+  messageSend: (conversationId: string, input: SendMessageInput) => Promise<SendMessageResult>;
+  askHost: (activityId: string, input: AskHostInput) => Promise<AskHostResult>;
+  messageReport: (messageId: string, input: ReportMessageInput) => Promise<MessageReportResult>;
+  noticesList: (input: NoticeListInput) => Promise<NoticeList>;
+  noticeGet: (id: string) => Promise<z.infer<typeof NoticeSchema>>;
+  noticeRead: (id: string) => Promise<NoticeReadResult>;
+  noticesReadAll: () => Promise<NoticeReadAllResult>;
 }
 
 const t = initTRPC.context<ApiContractContext>().create({
@@ -130,6 +259,7 @@ const t = initTRPC.context<ApiContractContext>().create({
         code: details.code,
         httpStatus: details.status,
         requestId: details.request_id,
+        ...(details.extra ?? {}),
         ...(details.errors ? { errors: details.errors } : {}),
       },
     };
@@ -146,6 +276,83 @@ const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 export const appRouter = t.router({
   me: t.router({
     get: protectedProcedure.output(MeSchema).query(({ ctx }) => ctx.meGet()),
+    patch: protectedProcedure
+      .input(PatchMeInputSchema)
+      .output(MeSchema)
+      .mutation(({ ctx, input }) => ctx.mePatch(input)),
+    deleteAvatar: protectedProcedure.output(MeSchema).mutation(({ ctx }) => ctx.meDeleteAvatar()),
+    saveGeneratedAvatar: protectedProcedure
+      .input(SeedInputSchema)
+      .output(MeSchema)
+      .mutation(({ ctx, input }) => ctx.meSaveGeneratedAvatar(input.seed)),
+    sendVerificationEmail: protectedProcedure
+      .output(z.null())
+      .mutation(({ ctx }) => ctx.meSendVerificationEmail()),
+    unread: protectedProcedure.output(UnreadTotalsSchema).query(({ ctx }) => ctx.meUnread()),
+    listBlocks: protectedProcedure
+      .output(z.object({ items: z.array(BlockedUserSchema) }))
+      .query(({ ctx }) => ctx.meListBlocks()),
+    blockUser: protectedProcedure
+      .input(UserInputSchema)
+      .output(z.null())
+      .mutation(({ ctx, input }) => ctx.meBlockUser(input.userId)),
+    unblockUser: protectedProcedure
+      .input(UserInputSchema)
+      .output(z.null())
+      .mutation(({ ctx, input }) => ctx.meUnblockUser(input.userId)),
+  }),
+  conversations: t.router({
+    list: protectedProcedure
+      .input(ConversationListInputSchema)
+      .output(ConversationListSchema)
+      .query(({ ctx, input }) => ctx.conversationsList(input)),
+    get: protectedProcedure
+      .input(ConversationIdInputSchema)
+      .output(ConversationSchema)
+      .query(({ ctx, input }) => ctx.conversationGet(input.id)),
+    updateAnnouncement: protectedProcedure
+      .input(AnnouncementInputSchema)
+      .output(ConversationSchema)
+      .mutation(({ ctx, input }) => ctx.conversationAnnouncement(input.id, input.body)),
+    markRead: protectedProcedure
+      .input(ReadConversationInputSchema)
+      .output(ReadStateSchema)
+      .mutation(({ ctx, input }) => ctx.conversationRead(input.id, input)),
+    listMessages: protectedProcedure
+      .input(MessagesListInputSchema)
+      .output(MessageListSchema)
+      .query(({ ctx, input }) => ctx.messagesList(input.conversationId, input)),
+    sendMessage: protectedProcedure
+      .input(SendMessageInputSchema)
+      .output(SendMessageResultSchema)
+      .mutation(({ ctx, input }) => ctx.messageSend(input.conversationId, input)),
+    askHost: protectedProcedure
+      .input(AskHostInputSchema)
+      .output(AskHostResultSchema)
+      .mutation(({ ctx, input }) => ctx.askHost(input.activityId, input)),
+  }),
+  messages: t.router({
+    report: protectedProcedure
+      .input(ReportMessageInputSchema)
+      .output(MessageReportResultSchema)
+      .mutation(({ ctx, input }) => ctx.messageReport(input.messageId, input)),
+  }),
+  notices: t.router({
+    list: protectedProcedure
+      .input(NoticeListInputSchema)
+      .output(NoticeListSchema)
+      .query(({ ctx, input }) => ctx.noticesList(input)),
+    get: protectedProcedure
+      .input(ConversationIdInputSchema)
+      .output(NoticeSchema)
+      .query(({ ctx, input }) => ctx.noticeGet(input.id)),
+    markRead: protectedProcedure
+      .input(ConversationIdInputSchema)
+      .output(NoticeReadResultSchema)
+      .mutation(({ ctx, input }) => ctx.noticeRead(input.id)),
+    markAllRead: protectedProcedure
+      .output(NoticeReadAllResultSchema)
+      .mutation(({ ctx }) => ctx.noticesReadAll()),
   }),
   catalog: t.router({
     cities: t.procedure.output(CatalogListOutputSchema).query(({ ctx }) => ctx.catalogCities()),
@@ -221,6 +428,7 @@ export interface ProblemDetails {
   title: string;
   request_id: string;
   errors?: unknown;
+  extra?: Record<string, unknown>;
 }
 
 const TRPC_PROBLEM_CODES: Record<string, { code: string; status: number }> = {
@@ -248,6 +456,7 @@ function problemDetails(
       status: cause.status,
       title: cause.code,
       request_id: requestId,
+      ...(cause.extra ? { extra: cause.extra } : {}),
       ...(cause.errors ? { errors: cause.errors } : {}),
     };
   }
@@ -263,6 +472,7 @@ function isApiError(value: unknown): value is {
   code: string;
   status: number;
   errors?: unknown;
+  extra?: Record<string, unknown>;
 } {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;

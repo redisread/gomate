@@ -32,19 +32,45 @@ import {
   publishActivity,
   removeActivityMember,
 } from "../modules/activities";
+import {
+  socialMePatch,
+  socialMeDeleteAvatar,
+  socialMeSaveGeneratedAvatar,
+  socialMeSendVerification,
+  socialMeUnread,
+  socialMeListBlocks,
+  socialMeBlockUser,
+  socialMeUnblockUser,
+  socialConversationsList,
+  socialConversationGet,
+  socialConversationAnnouncement,
+  socialConversationRead,
+  socialMessagesList,
+  socialMessageSend,
+  socialAskHost,
+  socialMessageReport,
+  socialNoticesList,
+  socialNoticeGet,
+  socialNoticeRead,
+  socialNoticesReadAll,
+} from "../use-cases/social";
+import type { MailAdapter } from "../mail";
 
 export async function handleTrpcRequest(
   request: Request,
   env: Env,
   mode: EntryMode,
   requestId: string,
+  mailAdapter?: MailAdapter | null,
 ): Promise<Response> {
   const authentication = await authenticateRequest(request, env, mode);
+  const requestIp = request.headers.get("cf-connecting-ip") ?? "unknown";
   if (authentication.reason === "account_inactive") {
     throw new ApiError("account_inactive");
   }
   const context: ApiContractContext = {
     requestId,
+    requestIp,
     userId: authentication.user?.id ?? null,
     meGet: async () => {
       if (!authentication.user) throw new ApiError("unauthenticated");
@@ -102,6 +128,37 @@ export async function handleTrpcRequest(
       removeActivityMember(env, userId, input.id, input.userId),
     locationsList: (input: LocationsListInput) => locationsList(env, input),
     locationsGet: (id) => locationsGet(env, id),
+    mePatch: (input) => {
+      if (!authentication.user) throw new ApiError("unauthenticated");
+      return socialMePatch(env, authentication.user, input);
+    },
+    meDeleteAvatar: () => socialMeDeleteAvatar(env, authentication.user!),
+    meSaveGeneratedAvatar: (seed) => socialMeSaveGeneratedAvatar(env, authentication.user!, seed),
+    meSendVerificationEmail: () =>
+      socialMeSendVerification(env, authentication.user!, requestIp, mailAdapter),
+    meUnread: () => socialMeUnread(env, authentication.user!.id),
+    meListBlocks: () => socialMeListBlocks(env, authentication.user!.id),
+    meBlockUser: (userId) => socialMeBlockUser(env, authentication.user!.id, userId),
+    meUnblockUser: (userId) => socialMeUnblockUser(env, authentication.user!.id, userId),
+    conversationsList: (input) => socialConversationsList(env, authentication.user!.id, input),
+    conversationGet: (id) => socialConversationGet(env, authentication.user!.id, id),
+    conversationAnnouncement: (id, body) =>
+      socialConversationAnnouncement(env, authentication.user!.id, id, body),
+    conversationRead: (id, input) =>
+      socialConversationRead(env, authentication.user!.id, id, input),
+    messagesList: (id, input) => socialMessagesList(env, authentication.user!.id, id, input),
+    messageSend: (id, input) => socialMessageSend(env, authentication.user!.id, id, input),
+    askHost: (activityId, input) => socialAskHost(env, authentication.user!.id, activityId, input),
+    messageReport: (messageId, input) =>
+      socialMessageReport(env, authentication.user!.id, messageId, input),
+    noticesList: (input) =>
+      socialNoticesList(env, authentication.user!.id, {
+        limit: input.limit,
+        cursor: input.cursor,
+      }),
+    noticeGet: (id) => socialNoticeGet(env, authentication.user!.id, id),
+    noticeRead: (id) => socialNoticeRead(env, authentication.user!.id, id),
+    noticesReadAll: () => socialNoticesReadAll(env, authentication.user!.id),
   };
   const response = await fetchRequestHandler({
     endpoint: "/v1/trpc",
