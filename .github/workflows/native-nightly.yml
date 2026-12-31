@@ -12,7 +12,6 @@ on:
       - apps/mobile/nsh.json
       - apps/mobile/nsh.lock
       - ext/gomate-native/**
-      - .nsh_version
       - .github/actions/setup-native-rust/**
       - .github/workflows/ci.yml
   schedule:
@@ -121,7 +120,7 @@ jobs:
           target-cache-key: nsh-target-mobile-debug-v3
       - uses: ./.github/actions/setup-workspace
 
-      - name: Keychain nshm tests (macOS keychain)
+      - name: Cross-platform nshm unit tests (Linux)
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
       - name: Check mobile native host
         run: pnpm --filter @gomate/mobile run check

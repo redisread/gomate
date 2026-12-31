@@ -225,12 +225,14 @@ jobs:
       - uses: ./.github/actions/setup-native-rust
         id: native-setup
         with:
-          rustfmt: ${{ needs.changes.outputs.native_rust }}
           cache-key: nsh-rust-mobile
           target-cache-key: nsh-target-mobile-debug-v3
       - name: Check Rust formatting
         if: needs.changes.outputs.native_rust == 'true'
         run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
+      - name: Cross-platform Rust tests
+        if: needs.changes.outputs.native_rust == 'true'
+        run: cargo test --manifest-path ext/gomate-native/Cargo.toml
       - uses: ./.github/actions/setup-workspace
       - name: Check mobile native host
         run: pnpm --filter @gomate/mobile run check
@@ -278,7 +280,7 @@ jobs:
             ~/.cargo/git/db
           key: gomate-native-keychain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('ext/gomate-native/Cargo.toml') }}
           restore-keys: |
-            gomate-native-keychain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+            nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
       - name: Keychain roundtrip tests
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
 
