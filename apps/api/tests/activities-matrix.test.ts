@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { removeActivityMember } from "../src/modules/activities";
 import {
-  api,
+  trpcGet,
+  trpcPost,
+  trpcResponse,
   bearer,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   testEnv,
   type BearerUser,
@@ -78,25 +79,54 @@ async function publish(
   locationId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Response> {
-  return api(
-    "/v1/activities",
-    jsonRequest(
-      {
-        request_key: crypto.randomUUID(),
-        title: "周末老城漫步",
-        description: "从南头古城走到海边。",
-        primary_location_id: locationId,
-        type: "citywalk",
-        tag_ids: [],
-        starts_at: futureIso(48),
-        ends_at: futureIso(51),
-        capacity: 3,
-        is_multi_stop: false,
-        ...overrides,
-      },
-      bearer(host.token),
-    ),
-  );
+  const body = {
+    request_key: crypto.randomUUID(),
+    title: "周末老城漫步",
+    description: "从南头古城走到海边。",
+    primary_location_id: locationId,
+    type: "citywalk",
+    tag_ids: [],
+    starts_at: futureIso(48),
+    ends_at: futureIso(51),
+    capacity: 3,
+    is_multi_stop: false,
+    ...overrides,
+  };
+  return trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description,
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids,
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity,
+      isMultiStop: body.is_multi_stop,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
+}
+
+function publishBody(host: BearerUser, body: Record<string, unknown>): Promise<Response> {
+  return trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description ?? "",
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids ?? [],
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity ?? 3,
+      isMultiStop: body.is_multi_stop ?? false,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
 }
 
 async function publishOk(
@@ -105,7 +135,7 @@ async function publishOk(
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
   const res = await publish(host, locationId, overrides);
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
@@ -113,9 +143,16 @@ function action(
   user: BearerUser,
   activityId: string,
   name: string,
-  body?: unknown,
+  body: { plan_revision?: number } = {},
 ): Promise<Response> {
-  return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body ?? {}, bearer(user.token)));
+  return trpcPost(
+    `activities.${name}`,
+    {
+      id: activityId,
+      ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+    },
+    { headers: bearer(user.token) },
+  ).then(trpcResponse);
 }
 
 function patch(
@@ -123,23 +160,38 @@ function patch(
   activityId: string,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  return api(`/v1/activities/${activityId}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json", ...bearer(user.token) },
-    body: JSON.stringify(body),
-  });
+  return trpcPost(
+    "activities.patch",
+    {
+      id: activityId,
+      planRevision: body.plan_revision,
+      ...(body.title !== undefined ? { title: body.title } : {}),
+      ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.tag_ids !== undefined ? { tagIds: body.tag_ids } : {}),
+      ...(body.capacity !== undefined ? { capacity: body.capacity } : {}),
+      ...(body.type !== undefined ? { type: body.type } : {}),
+      ...(body.starts_at !== undefined ? { startsAt: body.starts_at } : {}),
+      ...(body.ends_at !== undefined ? { endsAt: body.ends_at } : {}),
+      ...(body.primary_location_id !== undefined
+        ? { primaryLocationId: body.primary_location_id }
+        : {}),
+    },
+    { headers: bearer(user.token) },
+  ).then(trpcResponse);
 }
 
 function removeMember(host: BearerUser, activityId: string, userId: string): Promise<Response> {
-  return api(
-    `/v1/activities/${activityId}/members/${userId}/remove`,
-    jsonRequest({}, bearer(host.token)),
-  );
+  return trpcPost(
+    "activities.removeMember",
+    { id: activityId, userId },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
 }
 
 async function getDetail(activityId: string, user?: BearerUser): Promise<Detail> {
-  const res = await api(
-    `/v1/activities/${activityId}`,
+  const res = await trpcGet(
+    "activities.get",
+    { id: activityId },
     user ? { headers: bearer(user.token) } : {},
   );
   if (res.status !== 200) throw new Error(`detail failed ${res.status} ${await res.text()}`);
@@ -189,7 +241,7 @@ async function makeInState(
   const activity = await publishOk(host, locationId, { capacity: options.capacity ?? 4 });
   for (const member of options.join ?? []) {
     const joined = await action(member, activity.id, "join", { plan_revision: 1 });
-    if (joined.status !== 201)
+    if (joined.status !== 200)
       throw new Error(`join failed ${joined.status} ${await joined.text()}`);
   }
   await setState(host, activity.id, state);
@@ -231,7 +283,7 @@ describe("lifecycle × operation error priority matrix (§3.2.1)", () => {
       const res = await action(joiner, activity.id, "join", { plan_revision: 1 });
       const expected = outcomes[state];
       if (expected === null) {
-        expect(res.status, `${state} join`).toBe(201);
+        expect(res.status, `${state} join`).toBe(200);
       } else {
         expect(res.status, `${state} join`).toBe(409);
         expect(((await res.json()) as Problem).code, `${state} join code`).toBe(expected);
@@ -631,7 +683,7 @@ describe("lifecycle × operation error priority matrix (§3.2.1)", () => {
   });
 });
 
-describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
+describe("POST /v1/trpc/activities.list/{id}/members/{user_id}/remove", () => {
   it("removes active members in pending/confirmed/in_progress with one atomic batch", async () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("remove-host@example.com");
@@ -724,8 +776,15 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
 
       // Removed member sees 404 on members and cannot re-enter via join.
       expect(
-        (await api(`/v1/activities/${activity.id}/members`, { headers: bearer(member.token) }))
-          .status,
+        (
+          await trpcGet(
+            "activities.members",
+            { id: activity.id },
+            {
+              headers: bearer(member.token),
+            },
+          )
+        ).status,
       ).toBe(404);
       if (state === "pending_confirmation") {
         const rejoin = await action(member, activity.id, "join", { plan_revision: 1 });
@@ -764,8 +823,8 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const exited = await createBearerUser("remove-exited@example.com");
     const stranger = await createBearerUser("remove-stranger@example.com");
     const activity = await publishOk(host, catalog.locationId);
-    expect((await action(active, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
-    expect((await action(exited, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(active, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
+    expect((await action(exited, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(exited, activity.id, "leave")).status).toBe(200);
 
     // Non-host forbidden (identity before target/state checks).
@@ -801,9 +860,9 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const host = await createBearerUser("remove-detail-host@example.com");
     const member = await createBearerUser("remove-detail-member@example.com");
     const activity = await publishOk(host, catalog.locationId);
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(member, activity.id, "leave")).status).toBe(200);
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await removeMember(host, activity.id, member.userId)).status).toBe(200);
     const event = await testEnv.DB.prepare(
       "SELECT occurrence_key, facts FROM activity_notice_event WHERE activity_id = ? AND kind = 'member_removed'",
@@ -821,7 +880,7 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const unverifiedActivity = await publishOk(host, catalog.locationId);
     expect(
       (await action(unverified, unverifiedActivity.id, "join", { plan_revision: 1 })).status,
-    ).toBe(201);
+    ).toBe(200);
     expect((await removeMember(host, unverifiedActivity.id, unverified.userId)).status).toBe(200);
     const notice = await testEnv.DB.prepare(
       `SELECT COUNT(*) AS n FROM activity_notice n
@@ -845,7 +904,7 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const rollbackActivity = await publishOk(host, catalog.locationId);
     expect(
       (await action(rollbackMember, rollbackActivity.id, "join", { plan_revision: 1 })).status,
-    ).toBe(201);
+    ).toBe(200);
     const beforeRead = await getDetail(rollbackActivity.id, rollbackMember);
     const conversationId = beforeRead.viewer!.conversation_id!;
     await testEnv.DB.prepare(
@@ -889,7 +948,7 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const host = await createBearerUser("remove-race-host@example.com");
     const member = await createBearerUser("remove-race-member@example.com");
     const activity = await publishOk(host, catalog.locationId);
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
 
     // Simulate a concurrent leave+rejoin bumping join_no after the initial
     // membership read and before removeActivityMember's batch runs.
@@ -966,13 +1025,13 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
       capacity: 4,
       is_multi_stop: false,
     };
-    const created = await api("/v1/activities", jsonRequest(original, bearer(host.token)));
-    expect(created.status).toBe(201);
+    const created = await publishBody(host, original);
+    expect(created.status).toBe(200);
     const activity = (await created.json()) as Detail;
     expect((await patch(host, activity.id, { plan_revision: 1, title: "改过的标题" })).status).toBe(
       200,
     );
-    const replay = await api("/v1/activities", jsonRequest(original, bearer(host.token)));
+    const replay = await publishBody(host, original);
     expect(replay.status).toBe(200);
     const replayed = (await replay.json()) as Detail;
     expect(replayed.id).toBe(activity.id);
@@ -988,7 +1047,7 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
       ends_at: soonEnd,
     };
     const soon = await publish(host, catalog.locationId, soonBody);
-    expect(soon.status).toBe(201);
+    expect(soon.status).toBe(200);
     const soonId = ((await soon.json()) as Detail).id;
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const replayLate = await publish(host, catalog.locationId, soonBody);
@@ -1019,23 +1078,20 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
       capacity: 3,
       is_multi_stop: false,
     };
-    const [a, b] = await Promise.all([
-      api("/v1/activities", jsonRequest(payload, bearer(hostA.token))),
-      api("/v1/activities", jsonRequest(payload, bearer(hostB.token))),
-    ]);
-    expect(a.status).toBe(201);
-    expect(b.status).toBe(201);
+    const [a, b] = await Promise.all([publishBody(hostA, payload), publishBody(hostB, payload)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
     expect(((await a.json()) as Detail).id).not.toBe(((await b.json()) as Detail).id);
 
     // Concurrent same host+key: same payload → one 201, one 200, one row.
     const sameKey = crypto.randomUUID();
     const sameBody = { ...payload, request_key: sameKey };
     const sameResults = await Promise.all([
-      api("/v1/activities", jsonRequest(sameBody, bearer(hostA.token))),
-      api("/v1/activities", jsonRequest(sameBody, bearer(hostA.token))),
-      api("/v1/activities", jsonRequest(sameBody, bearer(hostA.token))),
+      publishBody(hostA, sameBody),
+      publishBody(hostA, sameBody),
+      publishBody(hostA, sameBody),
     ]);
-    expect(sameResults.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    expect(sameResults.map((r) => r.status).sort()).toEqual([200, 200, 200]);
     const ids = new Set(
       await Promise.all(sameResults.map(async (r) => ((await r.json()) as Detail).id)),
     );
@@ -1050,17 +1106,11 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
     // Concurrent same host+key, different payload → one 201, the rest request_key_conflict.
     const conflictKey = crypto.randomUUID();
     const conflictResults = await Promise.all([
-      api(
-        "/v1/activities",
-        jsonRequest({ ...payload, request_key: conflictKey, title: "版本一" }, bearer(hostA.token)),
-      ),
-      api(
-        "/v1/activities",
-        jsonRequest({ ...payload, request_key: conflictKey, title: "版本二" }, bearer(hostA.token)),
-      ),
+      publishBody(hostA, { ...payload, request_key: conflictKey, title: "版本一" }),
+      publishBody(hostA, { ...payload, request_key: conflictKey, title: "版本二" }),
     ]);
     const statuses = conflictResults.map((r) => r.status).sort();
-    expect(statuses).toEqual([201, 409]);
+    expect(statuses).toEqual([200, 409]);
     const loser = conflictResults.find((r) => r.status === 409)!;
     expect(((await loser.json()) as Problem).code).toBe("request_key_conflict");
   });

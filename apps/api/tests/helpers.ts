@@ -27,6 +27,85 @@ export function web(path: string, init: RequestInit = {}): Promise<Response> {
   return entry.fetch(request);
 }
 
+type TrpcTransport = (path: string, init?: RequestInit) => Promise<Response>;
+type TrpcBatch = Array<{ result?: { data?: unknown }; error?: { data?: unknown } }>;
+
+export function trpcGet(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+  transport: TrpcTransport = api,
+): Promise<Response> {
+  const encoded = encodeURIComponent(JSON.stringify({ 0: input }));
+  return transport(`/v1/trpc/${procedure}?batch=1&input=${encoded}`, init).then(trpcResponse);
+}
+
+export function webTrpcGet(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+): Promise<Response> {
+  return trpcGet(procedure, input, init, web);
+}
+
+export function webTrpcPost(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+): Promise<Response> {
+  return trpcPost(procedure, input, init, web);
+}
+
+export function trpcPost(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+  transport: TrpcTransport = api,
+): Promise<Response> {
+  return transport(`/v1/trpc/${procedure}?batch=1`, {
+    ...init,
+    method: "POST",
+    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+    body: JSON.stringify({ 0: input }),
+  }).then(trpcResponse);
+}
+
+export async function readTrpcBatch(response: Response): Promise<TrpcBatch> {
+  return (await response.json()) as TrpcBatch;
+}
+
+export async function trpcData(response: Response): Promise<unknown> {
+  const parsed = (await response.clone().json()) as unknown;
+  return Array.isArray(parsed) ? (parsed as TrpcBatch)[0]?.result?.data : parsed;
+}
+
+export async function trpcError(response: Response): Promise<unknown> {
+  const parsed = (await response.clone().json()) as unknown;
+  return Array.isArray(parsed) ? (parsed as TrpcBatch)[0]?.error?.data : parsed;
+}
+
+export async function trpcResponse(response: Response): Promise<Response> {
+  const parsed = (await response.clone().json()) as unknown;
+  if (!Array.isArray(parsed)) return response;
+  const item = (await readTrpcBatch(response))[0] ?? {};
+  if (item.error) {
+    const data = (item.error.data ?? {}) as {
+      httpStatus?: number;
+      code?: string;
+      requestId?: string;
+    };
+    const status = data.httpStatus ?? 500;
+    return new Response(JSON.stringify({ ...data, status, request_id: data.requestId }), {
+      status,
+      headers: response.headers,
+    });
+  }
+  return new Response(JSON.stringify(item.result?.data ?? null), {
+    status: 200,
+    headers: response.headers,
+  });
+}
+
 export function jsonRequest(body: unknown, headers: Record<string, string> = {}): RequestInit {
   return {
     method: "POST",

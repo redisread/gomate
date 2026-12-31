@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import { api, testEnv } from "./helpers";
+import { testEnv, trpcGet } from "./helpers";
 
 const SEED_CITY_ID = "a2636593-1472-4b0d-b439-5cdf4bc3c7c0";
 
@@ -132,16 +132,16 @@ describe("Shenzhen seed migration", () => {
     ).first<{ regions: number; locations: number; tags: number; links: number }>();
     expect(counts).toEqual({ regions: 3, locations: 4, tags: 3, links: 6 });
 
-    const cities = await api("/v1/cities");
+    const cities = await trpcGet("catalog.cities", null);
     expect(cities.status).toBe(200);
     expect(await cities.json()).toEqual({ items: [{ id: SEED_CITY_ID, name: "深圳市" }] });
 
-    const tags = await api("/v1/tags");
+    const tags = await trpcGet("catalog.tags", null);
     expect(tags.status).toBe(200);
     const tagItems = ((await tags.json()) as { items: { id: string; name: string }[] }).items;
     expect(tagItems.map((t) => t.name)).toEqual(["看日落", "老城漫步", "适合初次参加"]);
 
-    const listed = await api(`/v1/locations?city_id=${SEED_CITY_ID}`);
+    const listed = await trpcGet("locations.list", { cityId: SEED_CITY_ID });
     expect(listed.status).toBe(200);
     const body = (await listed.json()) as { items: LocationItem[] };
     expect(body.items).toHaveLength(4);
@@ -163,16 +163,19 @@ describe("Shenzhen seed migration", () => {
     expect(bookStall.longitude).toBeNull();
 
     const sunsetTag = tagItems.find((t) => t.name === "看日落")!;
-    const sunset = await api(`/v1/locations?city_id=${SEED_CITY_ID}&tag_ids=${sunsetTag.id}`);
+    const sunset = await trpcGet("locations.list", {
+      cityId: SEED_CITY_ID,
+      tagIds: [sunsetTag.id],
+    });
     expect(sunset.status).toBe(200);
     const sunsetItems = ((await sunset.json()) as { items: LocationItem[] }).items;
     expect(sunsetItems.map((l) => l.name).sort()).toEqual(["大鹏所城", "深圳湾公园"].sort());
 
-    const detail = await api(`/v1/locations/${bookStall.id}`);
+    const detail = await trpcGet("locations.get", { id: bookStall.id });
     expect(detail.status).toBe(200);
     expect(await detail.json()).toEqual(bookStall);
 
-    const waterfrontDetail = await api(`/v1/locations/${waterfront.id}`);
+    const waterfrontDetail = await trpcGet("locations.get", { id: waterfront.id });
     expect(waterfrontDetail.status).toBe(200);
     expect(await waterfrontDetail.json()).toEqual(waterfront);
   });

@@ -8,6 +8,7 @@ import {
   sha256Base64Url,
   signUpWeb,
   testEnv,
+  trpcGet,
   uniqueIp,
   web,
 } from "./helpers";
@@ -196,7 +197,7 @@ describe("native in-app auth on the public API entry (contract §8)", () => {
     expect(rawLeak?.n).toBe(0);
 
     // Bearer works on the public API.
-    const me = await api("/v1/me", { headers: bearer(tokens.access_token) });
+    const me = await trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ user_id: user?.id, email, status: "active" });
 
@@ -218,7 +219,7 @@ describe("native in-app auth on the public API entry (contract §8)", () => {
     expect(next.refresh_token).not.toBe(tokens.refresh_token);
     expect(next.token_type?.toLowerCase()).toBe("bearer");
     expect(next.scope).toBe(NATIVE_SCOPES.join(" "));
-    const me2 = await api("/v1/me", { headers: bearer(next.access_token ?? "") });
+    const me2 = await trpcGet("me.get", null, { headers: bearer(next.access_token ?? "") });
     expect(me2.status).toBe(200);
 
     const replay = await web(
@@ -231,20 +232,26 @@ describe("native in-app auth on the public API entry (contract §8)", () => {
     );
     expect(replay.status).toBe(400);
     expect((await replay.json()) as { error?: string }).toMatchObject({ error: "invalid_grant" });
-    expect((await api("/v1/me", { headers: bearer(next.access_token ?? "") })).status).toBe(401);
+    expect(
+      (await trpcGet("me.get", null, { headers: bearer(next.access_token ?? "") })).status,
+    ).toBe(401);
 
     // A fresh sign-in gets a new token pair; revoke kills it on the next request.
     const again = await nativeSignIn(email, PASSWORD);
     expect(again.status).toBe(200);
     const second = (await again.json()) as TokenResponse;
     expect(second.access_token).not.toBe(tokens.access_token);
-    expect((await api("/v1/me", { headers: bearer(second.access_token) })).status).toBe(200);
+    expect((await trpcGet("me.get", null, { headers: bearer(second.access_token) })).status).toBe(
+      200,
+    );
     const revoke = await web(
       "/v1/auth/oauth2/revoke",
       formRequest({ token: second.access_token, client_id: CLIENT_ID }),
     );
     expect(revoke.status).toBe(200);
-    expect((await api("/v1/me", { headers: bearer(second.access_token) })).status).toBe(401);
+    expect((await trpcGet("me.get", null, { headers: bearer(second.access_token) })).status).toBe(
+      401,
+    );
   });
 
   it("sign-in works for an existing account; wrong password and unknown email answer invalid_credentials", async () => {
@@ -256,7 +263,7 @@ describe("native in-app auth on the public API entry (contract §8)", () => {
     expect(res.status).toBe(200);
     const tokens = (await res.json()) as TokenResponse;
     expect(tokens.access_token).toMatch(/^[A-Za-z]{32}$/u);
-    const me = await api("/v1/me", { headers: bearer(tokens.access_token) });
+    const me = await trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ user_id: webUser.userId, email });
 

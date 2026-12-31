@@ -1,12 +1,13 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
 import {
-  api,
+  trpcGet,
   bearer,
   createBearerUser,
-  jsonRequest,
   seedCatalog,
   testEnv,
+  trpcPost,
+  trpcResponse,
   type BearerUser,
 } from "./helpers";
 
@@ -53,7 +54,22 @@ async function publish(
     is_multi_stop: false,
     ...overrides,
   };
-  return api("/v1/activities", jsonRequest(body, bearer(host.token)));
+  return trpcPost(
+    "activities.publish",
+    {
+      requestKey: body.request_key,
+      title: body.title,
+      description: body.description,
+      primaryLocationId: body.primary_location_id,
+      type: body.type,
+      tagIds: body.tag_ids,
+      startsAt: body.starts_at,
+      endsAt: body.ends_at,
+      capacity: body.capacity,
+      isMultiStop: body.is_multi_stop,
+    },
+    { headers: bearer(host.token) },
+  ).then(trpcResponse);
 }
 
 async function publishOk(
@@ -62,7 +78,7 @@ async function publishOk(
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
   const res = await publish(host, locationId, overrides);
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
@@ -70,12 +86,19 @@ function action(
   user: BearerUser,
   activityId: string,
   actionName: string,
-  body?: unknown,
+  body: { plan_revision?: number } = {},
 ): Promise<Response> {
-  return api(
-    `/v1/activities/${activityId}/${actionName}`,
-    jsonRequest(body ?? {}, bearer(user.token)),
-  );
+  const procedure = `activities.${actionName}`;
+  return trpcPost(
+    procedure,
+    {
+      id: activityId,
+      ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+    },
+    {
+      headers: bearer(user.token),
+    },
+  ).then(trpcResponse);
 }
 
 describe("activity publishing and public reads", () => {
@@ -93,7 +116,7 @@ describe("activity publishing and public reads", () => {
       tag_ids: [catalog.tagId, catalog.tag2Id, catalog.tagId],
       capacity: 4,
     });
-    expect(first.status).toBe(201);
+    expect(first.status).toBe(200);
     const created = (await first.json()) as Detail;
     expect(created.lifecycle).toBe("pending_confirmation");
     expect(created.plan_revision).toBe(1);
@@ -151,39 +174,45 @@ describe("activity publishing and public reads", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("host-catalog@example.com");
 
-    const cities = await api("/v1/cities");
+    const cities = await trpcGet("catalog.cities", null);
     expect(await cities.json()).toEqual({ items: [{ id: catalog.cityId, name: "深圳市" }] });
 
-    const tags = (await (await api("/v1/tags")).json()) as {
+    const tags = (await (await trpcGet("catalog.tags", null)).json()) as {
       items: { id: string; name: string }[];
     };
     expect(tags.items.map((t) => t.name)).toEqual(["看日落", "老城漫步"]);
 
-    const missingCity = await api("/v1/locations");
+    const missingCity = await trpcGet("locations.list", {});
     expect(missingCity.status).toBe(400);
     const missingBody = (await missingCity.json()) as Problem & { errors: { path: string }[] };
     expect(missingBody.code).toBe("validation_failed");
     expect(missingBody.errors[0]?.path).toBe("query.city_id");
 
-    const unknownCity = await api("/v1/locations?city_id=nope");
+    const unknownCity = await trpcGet("locations.list", { cityId: "nope" });
     expect(unknownCity.status).toBe(404);
     expect(((await unknownCity.json()) as Problem).code).toBe("city_not_open");
 
     await publishOk(host, catalog.locationId, { capacity: 2 });
-    const list = (await (await api(`/v1/locations?city_id=${catalog.cityId}&limit=1`)).json()) as {
+    const list = (await (
+      await trpcGet("locations.list", { cityId: catalog.cityId, limit: 1 })
+    ).json()) as {
       items: { id: string; open_activity_count: number }[];
       next_cursor: string | null;
     };
     expect(list.items).toHaveLength(1);
     expect(list.next_cursor).not.toBeNull();
     const page2 = (await (
-      await api(`/v1/locations?city_id=${catalog.cityId}&limit=1&cursor=${list.next_cursor}`)
+      await trpcGet("locations.list", {
+        cityId: catalog.cityId,
+        limit: 1,
+        cursor: list.next_cursor,
+      })
     ).json()) as { items: { id: string }[]; next_cursor: string | null };
     expect(page2.items).toHaveLength(1);
     expect(page2.items[0]?.id).not.toBe(list.items[0]?.id);
     expect(page2.next_cursor).toBeNull();
 
-    const one = (await (await api(`/v1/locations/${catalog.locationId}`)).json()) as {
+    const one = (await (await trpcGet("locations.get", { id: catalog.locationId })).json()) as {
       open_activity_count: number;
     };
     expect(one.open_activity_count).toBe(1);
@@ -205,7 +234,7 @@ describe("D1 atomic batch concurrency", () => {
     const statuses = results.map((r) => r.status);
     const bodies = await Promise.all(results.map((r) => r.json() as Promise<Detail & Problem>));
 
-    const winners = bodies.filter((_, i) => statuses[i] === 201);
+    const winners = bodies.filter((_, i) => statuses[i] === 200);
     const losers = bodies.filter((_, i) => statuses[i] === 409);
     expect(winners).toHaveLength(1);
     expect(losers).toHaveLength(5);
@@ -222,12 +251,12 @@ describe("D1 atomic batch concurrency", () => {
       .first<{ n: number }>();
     expect(active?.n).toBe(1);
 
-    const detail = (await (await api(`/v1/activities/${activity.id}`)).json()) as Detail;
+    const detail = (await (await trpcGet("activities.get", { id: activity.id })).json()) as Detail;
     expect(detail.going_count).toBe(2);
     expect(detail.spots_left).toBe(0);
 
     // Re-joining when already an active member is naturally idempotent (200).
-    const winnerIndex = statuses.indexOf(201);
+    const winnerIndex = statuses.indexOf(200);
     const again = await action(joiners[winnerIndex]!, activity.id, "join", { plan_revision: 1 });
     expect(again.status).toBe(200);
     const stillOne = await testEnv.DB.prepare(
@@ -260,10 +289,10 @@ describe("D1 atomic batch concurrency", () => {
     expect(confirmed.going_count).toBeLessThanOrEqual(3);
 
     const joinBodies = await Promise.all(joinRes.map((r) => r.json() as Promise<Detail & Problem>));
-    const joinedCount = joinRes.filter((r) => r.status === 201).length;
+    const joinedCount = joinRes.filter((r) => r.status === 200).length;
     expect(joinedCount).toBe(confirmed.going_count - 1);
     for (let i = 0; i < joinRes.length; i += 1) {
-      expect([201, 409]).toContain(joinRes[i]?.status);
+      expect([200, 409]).toContain(joinRes[i]?.status);
       if (joinRes[i]?.status === 409) expect(joinBodies[i]?.code).toBe("recruitment_closed");
     }
 
@@ -360,15 +389,11 @@ describe("D1 atomic batch concurrency", () => {
     for (let i = 0; i < 4; i += 1) {
       const activity = await publishOk(host, catalog.locationId, { capacity: 2 });
       const [editRes, confirmRes] = await Promise.all([
-        api(`/v1/activities/${activity.id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json", ...bearer(host.token) },
-          body: JSON.stringify({
-            plan_revision: 1,
-            starts_at: futureIso(72),
-            ends_at: futureIso(75),
-          }),
-        }),
+        trpcPost(
+          "activities.patch",
+          { id: activity.id, planRevision: 1, startsAt: futureIso(72), endsAt: futureIso(75) },
+          { headers: bearer(host.token) },
+        ),
         action(host, activity.id, "confirm", { plan_revision: 1 }),
       ]);
       if (editRes.status === 200) {
@@ -405,11 +430,18 @@ describe("D1 atomic batch concurrency", () => {
     const activity = await publishOk(host, catalog.locationId, { capacity: 3 });
 
     const patch = (body: Record<string, unknown>) =>
-      api(`/v1/activities/${activity.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json", ...bearer(host.token) },
-        body: JSON.stringify(body),
-      });
+      trpcPost(
+        "activities.patch",
+        {
+          id: activity.id,
+          planRevision: body.plan_revision,
+          ...(body.title !== undefined ? { title: body.title } : {}),
+          ...(body.capacity !== undefined ? { capacity: body.capacity } : {}),
+          ...(body.starts_at !== undefined ? { startsAt: body.starts_at } : {}),
+          ...(body.ends_at !== undefined ? { endsAt: body.ends_at } : {}),
+        },
+        { headers: bearer(host.token) },
+      );
 
     const newStartA = futureIso(72);
     const newStartB = futureIso(96);
@@ -441,7 +473,7 @@ describe("D1 atomic batch concurrency", () => {
     // while non-key edits still work.
     const member = await createBearerUser("member-reschedule@example.com");
     const joined = await action(member, activity.id, "join", { plan_revision: 2 });
-    expect(joined.status).toBe(201);
+    expect(joined.status).toBe(200);
     const locked = await patch({
       plan_revision: 2,
       starts_at: futureIso(120),
@@ -458,7 +490,7 @@ describe("D1 atomic batch concurrency", () => {
       .bind(activity.id)
       .run();
     const member2 = await createBearerUser("member-reschedule-2@example.com");
-    expect((await action(member2, activity.id, "join", { plan_revision: 2 })).status).toBe(201);
+    expect((await action(member2, activity.id, "join", { plan_revision: 2 })).status).toBe(200);
     const below = await patch({ plan_revision: 2, capacity: 2 });
     expect(below.status).toBe(409);
     expect(((await below.json()) as Problem).code).toBe("capacity_below_going");
@@ -469,7 +501,7 @@ describe("D1 atomic batch concurrency", () => {
     const host = await createBearerUser("host-rollback@example.com");
     const member = await createBearerUser("member-rollback@example.com");
     const activity = await publishOk(host, catalog.locationId, { capacity: 3 });
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
 
     await testEnv.DB.prepare(
       `CREATE TRIGGER fail_notice_insert BEFORE INSERT ON activity_notice
@@ -524,11 +556,11 @@ describe("D1 atomic batch concurrency", () => {
     expect(((await hostJoin.json()) as Problem).code).toBe("host_cannot_join");
 
     // Join, leave, rejoin increments join_no; non-member leave is 200.
-    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(member, activity.id, "leave")).status).toBe(200);
     expect((await action(member, activity.id, "leave")).status).toBe(200);
     const rejoin = await action(member, activity.id, "join", { plan_revision: 1 });
-    expect(rejoin.status).toBe(201);
+    expect(rejoin.status).toBe(200);
     const rejoined = (await rejoin.json()) as Detail & {
       viewer: { membership: { join_no: number } };
     };
@@ -557,11 +589,11 @@ describe("D1 atomic batch concurrency", () => {
     const confirmCancelled = await action(host, activity.id, "confirm", { plan_revision: 1 });
     expect(confirmCancelled.status).toBe(409);
     expect(((await confirmCancelled.json()) as Problem).code).toBe("activity_cancelled");
-    const editCancelled = await api(`/v1/activities/${activity.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", ...bearer(host.token) },
-      body: JSON.stringify({ plan_revision: 1, title: "取消后编辑" }),
-    });
+    const editCancelled = await trpcPost(
+      "activities.patch",
+      { id: activity.id, planRevision: 1, title: "取消后编辑" },
+      { headers: bearer(host.token) },
+    );
     expect(editCancelled.status).toBe(409);
     expect(((await editCancelled.json()) as Problem).code).toBe("activity_terminal");
   });

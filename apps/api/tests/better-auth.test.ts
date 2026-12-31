@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_ORIGIN,
-  api,
   bearer,
   cookieHeader,
   createBearerUser,
@@ -10,8 +9,13 @@ import {
   mergeCookies,
   signUpWeb,
   testEnv,
+  trpcData,
+  trpcError,
+  trpcGet,
   uniqueIp,
   web,
+  webTrpcGet,
+  webTrpcPost,
 } from "./helpers";
 
 describe("Better Auth email/password on Workers", () => {
@@ -105,7 +109,9 @@ describe("Better Auth email/password on Workers", () => {
 
   it("sign-out clears the session row and cookie, and the old cookie stops working", async () => {
     const user = await signUpWeb("signout@example.com");
-    const before = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
+    const before = await webTrpcGet("me.get", null, {
+      headers: { cookie: cookieHeader(user.cookieJar) },
+    });
     expect(before.status).toBe(200);
 
     const res = await web(
@@ -117,7 +123,9 @@ describe("Better Auth email/password on Workers", () => {
     expect(cleared.length).toBeGreaterThan(0);
     mergeCookies(user.cookieJar, res);
 
-    const after = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
+    const after = await webTrpcGet("me.get", null, {
+      headers: { cookie: cookieHeader(user.cookieJar) },
+    });
     expect(after.status).toBe(401);
     const sessions = await testEnv.DB.prepare(
       "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?",
@@ -133,7 +141,9 @@ describe("Better Auth email/password on Workers", () => {
       .bind(user.userId)
       .run();
 
-    const me = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
+    const me = await webTrpcGet("me.get", null, {
+      headers: { cookie: cookieHeader(user.cookieJar) },
+    });
     expect(me.status).toBe(403);
     expect(((await me.json()) as { code: string }).code).toBe("account_inactive");
 
@@ -159,32 +169,36 @@ describe("Better Auth email/password on Workers", () => {
     await testEnv.DB.prepare("UPDATE users SET status = 'banned' WHERE id = ?")
       .bind(user.userId)
       .run();
-    const res = await api("/v1/me", { headers: bearer(user.token) });
+    const res = await trpcGet("me.get", null, { headers: bearer(user.token) });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("account_inactive");
   });
 
-  it("PATCH /v1/me validates and updates the profile", async () => {
+  it("PATCH /v1/trpc/me.get validates and updates the profile", async () => {
     const user = await signUpWeb("profile@example.com");
     const cookie = cookieHeader(user.cookieJar);
-    const patched = await web("/v1/me", {
-      method: "PATCH",
-      headers: { "content-type": "application/json", origin: APP_ORIGIN, cookie },
-      body: JSON.stringify({ nickname: "  林默  ", bio: "周末喜欢走老城。", gender: "male" }),
-    });
+    const patched = await webTrpcPost(
+      "me.patch",
+      {
+        nickname: "  林默  ",
+        bio: "周末喜欢走老城。",
+        gender: "male",
+      },
+      { headers: { origin: APP_ORIGIN, cookie } },
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({
+    expect(await trpcData(patched)).toMatchObject({
       nickname: "林默",
       bio: "周末喜欢走老城。",
       gender: "male",
     });
 
-    const invalid = await web("/v1/me", {
-      method: "PATCH",
-      headers: { "content-type": "application/json", origin: APP_ORIGIN, cookie },
-      body: JSON.stringify({ nickname: "" }),
-    });
+    const invalid = await webTrpcPost(
+      "me.patch",
+      { nickname: "" },
+      { headers: { origin: APP_ORIGIN, cookie } },
+    );
     expect(invalid.status).toBe(400);
-    expect(((await invalid.json()) as { code: string }).code).toBe("validation_failed");
+    expect(((await trpcError(invalid)) as { code: string }).code).toBe("validation_failed");
   });
 });

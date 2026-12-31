@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_ORIGIN,
-  api,
   bearer,
   cookieHeader,
   mergeCookies,
@@ -10,6 +9,7 @@ import {
   sha256Base64Url,
   signUpWeb,
   testEnv,
+  trpcGet,
   web,
 } from "./helpers";
 
@@ -155,7 +155,7 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
     expect(refreshRow?.token).not.toBe(tokens.refresh_token);
 
     // Public API accepts the opaque bearer.
-    const me = await api("/v1/me", { headers: bearer(tokens.access_token) });
+    const me = await trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ user_id: user.userId, email: "oauth@example.com" });
 
@@ -181,7 +181,7 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
     expect(next.refresh_token).not.toBe(tokens.refresh_token);
     expect(next.access_token).not.toBe(tokens.access_token);
 
-    const me2 = await api("/v1/me", { headers: bearer(next.access_token ?? "") });
+    const me2 = await trpcGet("me.get", null, { headers: bearer(next.access_token ?? "") });
     expect(me2.status).toBe(200);
 
     // Replaying the rotated (old) refresh token fails and, as reuse detection,
@@ -198,13 +198,13 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
     expect(replay.status).toBe(400);
     expect((JSON.parse(replayText) as { error?: string }).error).toBe("invalid_grant");
 
-    const afterReplay = await api("/v1/me", { headers: bearer(next.access_token ?? "") });
+    const afterReplay = await trpcGet("me.get", null, { headers: bearer(next.access_token ?? "") });
     expect(afterReplay.status).toBe(401);
   });
 
   it("revoke invalidates the access token on the very next request", async () => {
     const { tokens } = await authorizeAndExchange("revoke@example.com");
-    const me = await api("/v1/me", { headers: bearer(tokens.access_token) });
+    const me = await trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect(me.status).toBe(200);
 
     const revoke = await web(
@@ -212,14 +212,14 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
       formRequest({ token: tokens.access_token, client_id: CLIENT_ID }),
     );
     expect(revoke.status).toBe(200);
-    const afterRevoke = await api("/v1/me", { headers: bearer(tokens.access_token) });
+    const afterRevoke = await trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect(afterRevoke.status).toBe(401);
   });
 
   it("rejects expired, revoked-session and disabled-client bearer tokens", async () => {
     const { tokens } = await authorizeAndExchange("checks@example.com");
     const hash = await sha256Base64Url(tokens.access_token);
-    const me = () => api("/v1/me", { headers: bearer(tokens.access_token) });
+    const me = () => trpcGet("me.get", null, { headers: bearer(tokens.access_token) });
     expect((await me()).status).toBe(200);
 
     // Expired access token.
