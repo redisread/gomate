@@ -79,7 +79,7 @@ async function publish(
   overrides: Record<string, unknown> = {},
 ): Promise<{ id: string }> {
   const res = await api(
-    "/v1/activities",
+    "/v1/trpc/activities.list",
     jsonRequest(
       {
         request_key: crypto.randomUUID(),
@@ -97,7 +97,7 @@ async function publish(
       bearer(host.token),
     ),
   );
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as { id: string };
 }
 
@@ -107,7 +107,7 @@ async function list(path: string): Promise<ListResponse> {
   return (await res.json()) as ListResponse;
 }
 
-describe("GET /v1/locations search and filters", () => {
+describe("GET /v1/trpc/locations.list search and filters", () => {
   it("q matches name, description and address substrings across multiple AND terms, case-insensitively", async () => {
     const catalog = await seedCatalog();
     await insertLocation(catalog.cityId, {
@@ -126,17 +126,17 @@ describe("GET /v1/locations search and filters", () => {
     });
 
     const byName = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡")}`,
     );
     expect(byName.items.map((item) => item.id)).toEqual(["loc-a"]);
 
     const byDescription = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("老城漫步")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("老城漫步")}`,
     );
     expect(byDescription.items.map((item) => item.id)).toEqual([catalog.locationId]);
 
     const byAddress = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("南山区")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("南山区")}`,
     );
     expect(byAddress.items.map((item) => item.id)).toEqual(
       [catalog.locationId, catalog.secondLocationId].sort(),
@@ -144,63 +144,63 @@ describe("GET /v1/locations search and filters", () => {
 
     // Multiple words are AND across fields: "咖啡 手冲" hits loc-a only; "咖啡 书吧" hits nothing.
     const multi = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡 手冲")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡 手冲")}`,
     );
     expect(multi.items.map((item) => item.id)).toEqual(["loc-a"]);
     const none = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡 书吧")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("咖啡 书吧")}`,
     );
     expect(none.items).toEqual([]);
 
     // ASCII case-insensitive.
-    const lower = await list(`/v1/locations?city_id=${catalog.cityId}&q=reilly`);
+    const lower = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&q=reilly`);
     expect(lower.items.map((item) => item.id)).toEqual(["loc-a"]);
-    const upper = await list(`/v1/locations?city_id=${catalog.cityId}&q=READING`);
+    const upper = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&q=READING`);
     expect(upper.items.map((item) => item.id)).toEqual(["loc-b"]);
 
     // Single quote and LIKE wildcards are literal characters.
     const quote = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("O'Reilly")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("O'Reilly")}`,
     );
     expect(quote.items.map((item) => item.id)).toEqual(["loc-a"]);
     const percent = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("100%")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("100%")}`,
     );
     expect(percent.items.map((item) => item.id)).toEqual(["loc-a"]);
     const wildcardPercent = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("%")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("%")}`,
     );
     expect(wildcardPercent.items.map((item) => item.id)).toEqual(["loc-a"]);
     const underscore = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("foo_bar")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("foo_bar")}`,
     );
     expect(underscore.items.map((item) => item.id)).toEqual(["loc-b"]);
     const percentOnly = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("%")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("%")}`,
     );
     expect(percentOnly.items.some((item) => item.id === catalog.locationId)).toBe(false);
     const underscoreOnly = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("_")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("_")}`,
     );
     expect(underscoreOnly.items.map((item) => item.id)).toEqual(["loc-b"]);
   });
 
   it("validates q: empty/whitespace ignored, over-50 chars or over-5 terms rejected with 400", async () => {
     const catalog = await seedCatalog();
-    const all = await list(`/v1/locations?city_id=${catalog.cityId}`);
+    const all = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}`);
     expect(all.items.map((item) => item.id)).toEqual(
       [catalog.locationId, catalog.secondLocationId].sort(),
     );
 
     for (const raw of ["", "   ", "\t\n"]) {
       const res = await list(
-        `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent(raw)}`,
+        `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent(raw)}`,
       );
       expect(res.items.map((item) => item.id)).toEqual(all.items.map((item) => item.id));
     }
 
     const long = await api(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("a".repeat(51))}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("a".repeat(51))}`,
     );
     expect(long.status).toBe(400);
     const longBody = (await long.json()) as Problem;
@@ -208,12 +208,12 @@ describe("GET /v1/locations search and filters", () => {
     expect(longBody.errors?.[0]?.path).toBe("query.q");
 
     const maxLen = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("a".repeat(50))}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("a".repeat(50))}`,
     );
     expect(maxLen.items).toEqual([]);
 
     const sixTerms = await api(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("一 二 三 四 五 六")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("一 二 三 四 五 六")}`,
     );
     expect(sixTerms.status).toBe(400);
     const sixBody = (await sixTerms.json()) as Problem;
@@ -221,13 +221,13 @@ describe("GET /v1/locations search and filters", () => {
     expect(sixBody.errors?.[0]?.path).toBe("query.q");
 
     const fiveTerms = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("南 头 古 城 深圳市")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("南 头 古 城 深圳市")}`,
     );
     expect(fiveTerms.items.map((item) => item.id)).toEqual([catalog.locationId]);
 
     // Empty terms from consecutive whitespace are ignored.
     const padded = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("  南头   古城  ")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("  南头   古城  ")}`,
     );
     expect(padded.items.map((item) => item.id)).toEqual([catalog.locationId]);
   });
@@ -245,30 +245,32 @@ describe("GET /v1/locations search and filters", () => {
       types: ["hiking"],
     });
 
-    const citywalk = await list(`/v1/locations?city_id=${catalog.cityId}&type=citywalk`);
+    const citywalk = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=citywalk`);
     expect(citywalk.items.map((item) => item.id)).toEqual(["loc-food"]);
 
-    const food = await list(`/v1/locations?city_id=${catalog.cityId}&type=food_and_drink`);
+    const food = await list(
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&type=food_and_drink`,
+    );
     expect(food.items.map((item) => item.id)).toEqual(["loc-food"]);
 
-    const hiking = await list(`/v1/locations?city_id=${catalog.cityId}&type=hiking`);
+    const hiking = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=hiking`);
     expect(hiking.items.map((item) => item.id)).toEqual(["loc-hike"]);
 
-    const travel = await list(`/v1/locations?city_id=${catalog.cityId}&type=travel`);
+    const travel = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=travel`);
     expect(travel).toEqual({ items: [], next_cursor: null });
 
-    const other = await list(`/v1/locations?city_id=${catalog.cityId}&type=other`);
+    const other = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=other`);
     expect(other).toEqual({ items: [], next_cursor: null });
 
-    const badType = await api(`/v1/locations?city_id=${catalog.cityId}&type=bogus`);
+    const badType = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&type=bogus`);
     expect(badType.status).toBe(400);
     expect(((await badType.json()) as Problem).code).toBe("validation_failed");
 
-    const badOpen = await api(`/v1/locations?city_id=${catalog.cityId}&has_open=yes`);
+    const badOpen = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=yes`);
     expect(badOpen.status).toBe(400);
     expect(((await badOpen.json()) as Problem).code).toBe("validation_failed");
 
-    const emptyOpen = await api(`/v1/locations?city_id=${catalog.cityId}&has_open=`);
+    const emptyOpen = await api(`/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=`);
     expect(emptyOpen.status).toBe(400);
     expect(((await emptyOpen.json()) as Problem).code).toBe("validation_failed");
   });
@@ -286,21 +288,25 @@ describe("GET /v1/locations search and filters", () => {
     await publish(host, catalog.secondLocationId, { capacity: 2 });
     const full = await publish(host, catalog.locationId, { capacity: 2 });
     const join = await api(
-      `/v1/activities/${full.id}/join`,
+      `/v1/trpc/activities.list/${full.id}/join`,
       jsonRequest({ plan_revision: 1 }, bearer(member.token)),
     );
-    expect(join.status).toBe(201);
+    expect(join.status).toBe(200);
     const cancelled = await publish(host, catalog.locationId);
     expect(
-      (await api(`/v1/activities/${cancelled.id}/cancel`, jsonRequest({}, bearer(host.token))))
-        .status,
+      (
+        await api(
+          `/v1/trpc/activities.list/${cancelled.id}/cancel`,
+          jsonRequest({}, bearer(host.token)),
+        )
+      ).status,
     ).toBe(200);
     const past = await publish(host, catalog.locationId);
     await testEnv.DB.prepare("UPDATE activity SET starts_at = ?, ends_at = ? WHERE id = ?")
       .bind(Date.now() - 3 * 3600_000, Date.now() - 2 * 3600_000, past.id)
       .run();
 
-    const openOnly = await list(`/v1/locations?city_id=${catalog.cityId}&has_open=1`);
+    const openOnly = await list(`/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=1`);
     expect(openOnly.items.map((item) => item.id)).toEqual(
       [catalog.locationId, catalog.secondLocationId].sort(),
     );
@@ -311,10 +317,12 @@ describe("GET /v1/locations search and filters", () => {
     ).toBe(1);
 
     // Combined with other filters.
-    const withType = await list(`/v1/locations?city_id=${catalog.cityId}&has_open=1&type=citywalk`);
+    const withType = await list(
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=1&type=citywalk`,
+    );
     expect(withType.items).toEqual([]);
     const withQ = await list(
-      `/v1/locations?city_id=${catalog.cityId}&has_open=1&q=${encodeURIComponent("深圳湾")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&has_open=1&q=${encodeURIComponent("深圳湾")}`,
     );
     expect(withQ.items.map((item) => item.id)).toEqual([catalog.secondLocationId]);
     expect(open.id.length).toBeGreaterThan(0);
@@ -341,18 +349,18 @@ describe("GET /v1/locations search and filters", () => {
     await linkTag("loc-4", thirdTagId);
 
     const andTags = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("分页")}&type=citywalk&tag_ids=${catalog.tagId},${catalog.tag2Id}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("分页")}&type=citywalk&tag_ids=${catalog.tagId},${catalog.tag2Id}`,
     );
     expect(andTags.items.map((item) => item.id)).toEqual(["loc-1", "loc-2", "loc-3"]);
     expect(andTags.items.every((item) => item.tags.length >= 2)).toBe(true);
 
     const withCoffee = await list(
-      `/v1/locations?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${thirdTagId}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${thirdTagId}`,
     );
     expect(withCoffee.items.map((item) => item.id)).toEqual(["loc-4"]);
 
     const deduped = await list(
-      `/v1/locations?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},,${catalog.tagId}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},,${catalog.tagId}`,
     );
     expect(deduped.items.map((item) => item.id)).toEqual([
       "loc-1",
@@ -369,7 +377,7 @@ describe("GET /v1/locations search and filters", () => {
     for (;;) {
       const suffix: string = cursor !== null ? `&cursor=${encodeURIComponent(cursor)}` : "";
       const page: ListResponse = await list(
-        `/v1/locations?city_id=${catalog.cityId}&tag_ids=${catalog.tagId}&limit=2${suffix}`,
+        `/v1/trpc/locations.list?city_id=${catalog.cityId}&tag_ids=${catalog.tagId}&limit=2${suffix}`,
       );
       pages += 1;
       seen.push(...page.items.map((item) => item.id));
@@ -398,7 +406,7 @@ describe("GET /v1/locations search and filters", () => {
     await insertLocation(otherCityId, { id: "loc-gz", name: "地点 loc-gz" });
     await linkTag("loc-gz", catalog.tagId);
     const gz = await list(
-      `/v1/locations?city_id=${otherCityId}&tag_ids=${catalog.tagId}&q=${encodeURIComponent("分页")}`,
+      `/v1/trpc/locations.list?city_id=${otherCityId}&tag_ids=${catalog.tagId}&q=${encodeURIComponent("分页")}`,
     );
     expect(gz).toEqual({ items: [], next_cursor: null });
   });
@@ -420,7 +428,7 @@ describe("GET /v1/locations search and filters", () => {
     }
 
     const listed = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("南头古城")}&limit=1`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("南头古城")}&limit=1`,
     );
     expect(listed.items[0]?.tags).toEqual([
       { id: alphaId, name: "Alpha" },
@@ -435,23 +443,25 @@ describe("GET /v1/locations search and filters", () => {
       "老城漫步",
     ]);
 
-    const detailRes = await api(`/v1/locations/${catalog.locationId}`);
+    const detailRes = await api(`/v1/trpc/locations.list/${catalog.locationId}`);
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as LocationItem;
     expect(detail.tags).toEqual(listed.items[0]?.tags);
 
     const secondDetail = (await (
-      await api(`/v1/locations/${catalog.secondLocationId}`)
+      await api(`/v1/trpc/locations.list/${catalog.secondLocationId}`)
     ).json()) as LocationItem;
     expect(secondDetail.tags.map((tag) => tag.name)).toEqual(["看日落", "老城漫步"]);
 
     const empty = await list(
-      `/v1/locations?city_id=${catalog.cityId}&q=${encodeURIComponent("不存在的地点")}`,
+      `/v1/trpc/locations.list?city_id=${catalog.cityId}&q=${encodeURIComponent("不存在的地点")}`,
     );
     expect(empty).toEqual({ items: [], next_cursor: null });
 
     // An unknown city still fails before search filters apply.
-    const unknownCity = await api(`/v1/locations?city_id=nope&q=${encodeURIComponent("南头")}`);
+    const unknownCity = await api(
+      `/v1/trpc/locations.list?city_id=nope&q=${encodeURIComponent("南头")}`,
+    );
     expect(unknownCity.status).toBe(404);
     expect(((await unknownCity.json()) as Problem).code).toBe("city_not_open");
   });

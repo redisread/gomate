@@ -40,7 +40,7 @@ async function readBatch(response: Response): Promise<TrpcItem> {
 
 async function publishActivity(host: BearerUser, locationId: string): Promise<{ id: string }> {
   const response = await api(
-    "/v1/activities",
+    "/v1/trpc/activities.list",
     jsonRequest(
       {
         request_key: crypto.randomUUID(),
@@ -57,16 +57,16 @@ async function publishActivity(host: BearerUser, locationId: string): Promise<{ 
       bearer(host.token),
     ),
   );
-  expect(response.status).toBe(201);
+  expect(response.status).toBe(200);
   return (await response.json()) as { id: string };
 }
 
 async function joinActivity(user: BearerUser, activityId: string): Promise<void> {
   const response = await api(
-    `/v1/activities/${activityId}/join`,
+    `/v1/trpc/activities.list/${activityId}/join`,
     jsonRequest({ plan_revision: 1 }, bearer(user.token)),
   );
-  expect(response.status).toBe(201);
+  expect(response.status).toBe(200);
 }
 
 function data<T>(item: TrpcItem): T {
@@ -320,7 +320,7 @@ describe("Phase 3B social tRPC procedures", () => {
       await readBatch(readOnlyDetail),
     ).viewer.conversation_id;
     const cancelled = await api(
-      `/v1/activities/${readOnlyActivity.id}/cancel`,
+      `/v1/trpc/activities.list/${readOnlyActivity.id}/cancel`,
       jsonRequest({}, bearer(host.token)),
     );
     expect(cancelled.status).toBe(200);

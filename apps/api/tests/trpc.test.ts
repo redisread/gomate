@@ -155,7 +155,7 @@ describe("tRPC transport boundary", () => {
     const { cityId, locationId } = await seedCatalog();
     const host = await createBearerUser("trpc-public-reads@example.com", "Public Read Host");
     const published = await api(
-      "/v1/activities",
+      "/v1/trpc/activities.list",
       jsonRequest(
         {
           request_key: "trpc-public-read-activity",
@@ -172,7 +172,7 @@ describe("tRPC transport boundary", () => {
         bearer(host.token),
       ),
     );
-    expect(published.status).toBe(201);
+    expect(published.status).toBe(200);
     const activityId = ((await published.json()) as { id: string }).id;
 
     const cities = await api(trpcUrl("catalog.cities", null));
@@ -400,7 +400,7 @@ describe("tRPC transport boundary", () => {
     const host = await createBearerUser("trpc-activities@example.com", "Activity Host");
     for (const [index, offset] of [48, 72].entries()) {
       const response = await api(
-        "/v1/activities",
+        "/v1/trpc/activities.list",
         jsonRequest(
           {
             request_key: `trpc-activity-${index}`,
@@ -417,7 +417,7 @@ describe("tRPC transport boundary", () => {
           bearer(host.token),
         ),
       );
-      expect(response.status).toBe(201);
+      expect(response.status).toBe(200);
     }
 
     const invalid = await api(

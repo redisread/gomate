@@ -77,7 +77,7 @@ async function publish(
   overrides: Record<string, unknown> = {},
 ): Promise<Response> {
   return api(
-    "/v1/activities",
+    "/v1/trpc/activities.list",
     jsonRequest(
       {
         request_key: crypto.randomUUID(),
@@ -103,7 +103,7 @@ async function publishOk(
   overrides: Record<string, unknown> = {},
 ): Promise<Detail> {
   const res = await publish(host, locationId, overrides);
-  if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
+  if (res.status !== 200) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
@@ -113,43 +113,48 @@ function action(
   name: string,
   body?: unknown,
 ): Promise<Response> {
-  return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body ?? {}, bearer(user.token)));
+  return api(
+    `/v1/trpc/activities.list/${activityId}/${name}`,
+    jsonRequest(body ?? {}, bearer(user.token)),
+  );
 }
 
-describe("GET /v1/activities (public discovery)", () => {
+describe("GET /v1/trpc/activities.list (public discovery)", () => {
   it("validates city/location inputs and resolves the city from location_id", async () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("list-city@example.com");
     const activity = await publishOk(host, catalog.locationId);
 
-    const missing = await api("/v1/activities");
+    const missing = await api("/v1/trpc/activities.list");
     expect(missing.status).toBe(400);
     const missingBody = (await missing.json()) as Problem;
     expect(missingBody.code).toBe("validation_failed");
     expect(missingBody.errors?.[0]?.path).toBe("query.city_id");
 
-    const unknownCity = await api("/v1/activities?city_id=nope");
+    const unknownCity = await api("/v1/trpc/activities.list?city_id=nope");
     expect(unknownCity.status).toBe(404);
     expect(((await unknownCity.json()) as Problem).code).toBe("city_not_open");
 
-    const unknownLocation = await api("/v1/activities?location_id=nope");
+    const unknownLocation = await api("/v1/trpc/activities.list?location_id=nope");
     expect(unknownLocation.status).toBe(404);
     expect(((await unknownLocation.json()) as Problem).code).toBe("not_found");
 
-    const mismatch = await api(`/v1/activities?city_id=nope&location_id=${catalog.locationId}`);
+    const mismatch = await api(
+      `/v1/trpc/activities.list?city_id=nope&location_id=${catalog.locationId}`,
+    );
     expect(mismatch.status).toBe(400);
     expect(((await mismatch.json()) as Problem).code).toBe("validation_failed");
 
-    const badType = await api(`/v1/activities?city_id=${catalog.cityId}&type=bogus`);
+    const badType = await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&type=bogus`);
     expect(badType.status).toBe(400);
     expect(((await badType.json()) as Problem).code).toBe("validation_failed");
 
-    const badLimit = await api(`/v1/activities?city_id=${catalog.cityId}&limit=51`);
+    const badLimit = await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&limit=51`);
     expect(badLimit.status).toBe(400);
     expect(((await badLimit.json()) as Problem).code).toBe("validation_failed");
 
     // location_id alone resolves the city; invalid bearer must not be parsed.
-    const byLocation = await api(`/v1/activities?location_id=${catalog.locationId}`, {
+    const byLocation = await api(`/v1/trpc/activities.list?location_id=${catalog.locationId}`, {
       headers: bearer("not-a-real-token"),
     });
     expect(byLocation.status).toBe(200);
@@ -158,7 +163,7 @@ describe("GET /v1/activities (public discovery)", () => {
 
     // Both provided and consistent is accepted.
     const both = await api(
-      `/v1/activities?city_id=${catalog.cityId}&location_id=${catalog.locationId}`,
+      `/v1/trpc/activities.list?city_id=${catalog.cityId}&location_id=${catalog.locationId}`,
     );
     expect(both.status).toBe(200);
     expect(((await both.json()) as ListResponse<Detail>).items).toHaveLength(1);
@@ -167,7 +172,9 @@ describe("GET /v1/activities (public discovery)", () => {
     await testEnv.DB.prepare("UPDATE location SET status = 'draft' WHERE id = ?")
       .bind(catalog.secondLocationId)
       .run();
-    const draftLocation = await api(`/v1/activities?location_id=${catalog.secondLocationId}`);
+    const draftLocation = await api(
+      `/v1/trpc/activities.list?location_id=${catalog.secondLocationId}`,
+    );
     expect(draftLocation.status).toBe(200);
     expect(await draftLocation.json()).toEqual({ items: [], next_cursor: null });
 
@@ -175,10 +182,12 @@ describe("GET /v1/activities (public discovery)", () => {
     await testEnv.DB.prepare("UPDATE region SET service_enabled = 0 WHERE id = ?")
       .bind(catalog.cityId)
       .run();
-    const closedCity = await api(`/v1/activities?city_id=${catalog.cityId}`);
+    const closedCity = await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}`);
     expect(closedCity.status).toBe(404);
     expect(((await closedCity.json()) as Problem).code).toBe("city_not_open");
-    const closedViaLocation = await api(`/v1/activities?location_id=${catalog.locationId}`);
+    const closedViaLocation = await api(
+      `/v1/trpc/activities.list?location_id=${catalog.locationId}`,
+    );
     expect(closedViaLocation.status).toBe(404);
     expect(((await closedViaLocation.json()) as Problem).code).toBe("city_not_open");
   });
@@ -194,7 +203,7 @@ describe("GET /v1/activities (public discovery)", () => {
       .run();
     const activity = await publishOk(host, catalog.locationId, { tag_ids: [catalog.tagId] });
 
-    const res = await api(`/v1/activities?city_id=${catalog.cityId}`);
+    const res = await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as ListResponse<Detail & { viewer?: unknown }>;
     expect(body.next_cursor).toBeNull();
@@ -211,7 +220,7 @@ describe("GET /v1/activities (public discovery)", () => {
     expect(item.primary_location).not.toHaveProperty("region_id");
 
     // Activity detail uses the same primary_location shape; anonymous viewer is null.
-    const detail = (await (await api(`/v1/activities/${activity.id}`)).json()) as Detail;
+    const detail = (await (await api(`/v1/trpc/activities.list/${activity.id}`)).json()) as Detail;
     expect(detail.primary_location).toEqual(item.primary_location);
     expect(detail.viewer).toBeNull();
   });
@@ -230,7 +239,7 @@ describe("GET /v1/activities (public discovery)", () => {
       starts_at: futureIso(49),
       ends_at: futureIso(52),
     });
-    expect((await action(member, full.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, full.id, "join", { plan_revision: 1 })).status).toBe(200);
 
     const confirmed = await publishOk(host, catalog.locationId, {
       starts_at: futureIso(50),
@@ -262,7 +271,7 @@ describe("GET /v1/activities (public discovery)", () => {
       .bind(now - 7200_000, now - 3600_000, ended.id)
       .run();
 
-    const res = await api(`/v1/activities?city_id=${catalog.cityId}`);
+    const res = await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as ListResponse<Detail>;
     expect(body.items.map((a) => a.id)).toEqual([included.id]);
@@ -307,34 +316,36 @@ describe("GET /v1/activities (public discovery)", () => {
     const tieSorted = [tieA.id, tieB.id].sort();
 
     const all = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}`)
+      await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}`)
     ).json()) as ListResponse<Detail>;
     expect(all.items.map((a) => a.id)).toEqual([early.id, ...tieSorted, late.id]);
 
     const byType = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&type=hiking`)
+      await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&type=hiking`)
     ).json()) as ListResponse<Detail>;
     expect(byType.items.map((a) => a.id)).toEqual([early.id]);
 
     const byLocation = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&location_id=${catalog.secondLocationId}`)
+      await api(
+        `/v1/trpc/activities.list?city_id=${catalog.cityId}&location_id=${catalog.secondLocationId}`,
+      )
     ).json()) as ListResponse<Detail>;
     expect(byLocation.items.map((a) => a.id)).toEqual([tieB.id]);
 
     const tag1 = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&tag_ids=${catalog.tagId}`)
+      await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&tag_ids=${catalog.tagId}`)
     ).json()) as ListResponse<Detail>;
     expect(tag1.items.map((a) => a.id)).toEqual([early.id, tieB.id, late.id]);
 
     const bothTags = (await (
       await api(
-        `/v1/activities?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${catalog.tag2Id}`,
+        `/v1/trpc/activities.list?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${catalog.tag2Id}`,
       )
     ).json()) as ListResponse<Detail>;
     expect(bothTags.items.map((a) => a.id)).toEqual([tieB.id, late.id]);
 
     const page1 = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&limit=2`)
+      await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&limit=2`)
     ).json()) as ListResponse<Detail>;
     expect(page1.items.map((a) => a.id)).toEqual([early.id, tieSorted[0]]);
     expect(page1.next_cursor).not.toBeNull();
@@ -342,19 +353,21 @@ describe("GET /v1/activities (public discovery)", () => {
 
     const page2 = (await (
       await api(
-        `/v1/activities?city_id=${catalog.cityId}&limit=2&cursor=${encodeURIComponent(page1.next_cursor!)}`,
+        `/v1/trpc/activities.list?city_id=${catalog.cityId}&limit=2&cursor=${encodeURIComponent(page1.next_cursor!)}`,
       )
     ).json()) as ListResponse<Detail>;
     expect(page2.items.map((a) => a.id)).toEqual([tieSorted[1], late.id]);
     expect(page2.next_cursor).toBeNull();
 
     const exact = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&limit=4`)
+      await api(`/v1/trpc/activities.list?city_id=${catalog.cityId}&limit=4`)
     ).json()) as ListResponse<Detail>;
     expect(exact.items).toHaveLength(4);
     expect(exact.next_cursor).toBeNull();
 
-    const badCursor = await api(`/v1/activities?city_id=${catalog.cityId}&cursor=not-a-cursor`);
+    const badCursor = await api(
+      `/v1/trpc/activities.list?city_id=${catalog.cityId}&cursor=not-a-cursor`,
+    );
     expect(badCursor.status).toBe(400);
     const badBody = (await badCursor.json()) as Problem;
     expect(badBody.code).toBe("validation_failed");
@@ -362,7 +375,7 @@ describe("GET /v1/activities (public discovery)", () => {
   });
 });
 
-describe("GET /v1/activities/{id}/members", () => {
+describe("GET /v1/trpc/activities.list/{id}/members", () => {
   it("returns host first then active members ordered by joined_at, user_id; only host/active members may read", async () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("members-host@example.com", "发起人");
@@ -388,11 +401,11 @@ describe("GET /v1/activities/{id}/members", () => {
     }
     for (const user of [mB, mE, mA, mLeft, mRemoved]) {
       const joined = await action(user, activity.id, "join", { plan_revision: 1 });
-      expect(joined.status).toBe(201);
+      expect(joined.status).toBe(200);
     }
     expect((await action(mLeft, activity.id, "leave")).status).toBe(200);
     const removed = await api(
-      `/v1/activities/${activity.id}/members/${mRemoved.userId}/remove`,
+      `/v1/trpc/activities.list/${activity.id}/members/${mRemoved.userId}/remove`,
       jsonRequest({}, bearer(host.token)),
     );
     expect(removed.status).toBe(200);
@@ -442,17 +455,17 @@ describe("GET /v1/activities/{id}/members", () => {
       },
     ];
 
-    const anon = await api(`/v1/activities/${activity.id}/members`);
+    const anon = await api(`/v1/trpc/activities.list/${activity.id}/members`);
     expect(anon.status).toBe(401);
     expect(((await anon.json()) as Problem).code).toBe("unauthenticated");
 
-    const hostRes = await api(`/v1/activities/${activity.id}/members`, {
+    const hostRes = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
       headers: bearer(host.token),
     });
     expect(hostRes.status).toBe(200);
     expect(((await hostRes.json()) as { items: MemberItem[] }).items).toEqual(expected);
 
-    const memberRes = await api(`/v1/activities/${activity.id}/members`, {
+    const memberRes = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
       headers: bearer(mA.token),
     });
     expect(memberRes.status).toBe(200);
@@ -464,36 +477,36 @@ describe("GET /v1/activities/{id}/members", () => {
       [mLeft, "withdrawn"],
       [mRemoved, "removed"],
     ] as const) {
-      const res = await api(`/v1/activities/${activity.id}/members`, {
+      const res = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
         headers: bearer(user.token),
       });
       expect(res.status, label).toBe(404);
       expect(((await res.json()) as Problem).code).toBe("not_found");
     }
 
-    const unknown = await api(`/v1/activities/does-not-exist/members`, {
+    const unknown = await api(`/v1/trpc/activities.list/does-not-exist/members`, {
       headers: bearer(host.token),
     });
     expect(unknown.status).toBe(404);
 
     // Terminal state keeps read access for the host and retained effective members.
     expect((await action(host, activity.id, "cancel")).status).toBe(200);
-    const hostTerminal = await api(`/v1/activities/${activity.id}/members`, {
+    const hostTerminal = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
       headers: bearer(host.token),
     });
     expect(hostTerminal.status).toBe(200);
-    const memberTerminal = await api(`/v1/activities/${activity.id}/members`, {
+    const memberTerminal = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
       headers: bearer(mA.token),
     });
     expect(memberTerminal.status).toBe(200);
-    const formerTerminal = await api(`/v1/activities/${activity.id}/members`, {
+    const formerTerminal = await api(`/v1/trpc/activities.list/${activity.id}/members`, {
       headers: bearer(mLeft.token),
     });
     expect(formerTerminal.status).toBe(404);
   });
 });
 
-describe("GET /v1/me/activities", () => {
+describe("GET /v1/trpc/activities.myList", () => {
   it("filters by role/when, excludes exited/removed from joined, keeps hosted cancelled, and paginates", async () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("my-host@example.com", "Host");
@@ -523,24 +536,24 @@ describe("GET /v1/me/activities", () => {
       starts_at: at(40),
       ends_at: at(41),
     });
-    expect((await action(member, mPending.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mPending.id, "join", { plan_revision: 1 })).status).toBe(200);
 
     const mLeft = await publishOk(other, catalog.locationId, {
       starts_at: at(50),
       ends_at: at(51),
     });
-    expect((await action(member, mLeft.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mLeft.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(member, mLeft.id, "leave")).status).toBe(200);
 
     const mRemoved = await publishOk(other, catalog.locationId, {
       starts_at: at(60),
       ends_at: at(61),
     });
-    expect((await action(member, mRemoved.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mRemoved.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect(
       (
         await api(
-          `/v1/activities/${mRemoved.id}/members/${member.userId}/remove`,
+          `/v1/trpc/activities.list/${mRemoved.id}/members/${member.userId}/remove`,
           jsonRequest({}, bearer(other.token)),
         )
       ).status,
@@ -550,27 +563,27 @@ describe("GET /v1/me/activities", () => {
       starts_at: at(70),
       ends_at: at(71),
     });
-    expect((await action(member, mEnded.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mEnded.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(other, mEnded.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
     const mCancelled = await publishOk(other, catalog.locationId, {
       starts_at: at(80),
       ends_at: at(81),
     });
-    expect((await action(member, mCancelled.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mCancelled.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(other, mCancelled.id, "cancel")).status).toBe(200);
 
     const mUnformed = await publishOk(other, catalog.locationId, {
       starts_at: at(90),
       ends_at: at(91),
     });
-    expect((await action(member, mUnformed.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mUnformed.id, "join", { plan_revision: 1 })).status).toBe(200);
 
     const mInProgress = await publishOk(other, catalog.locationId, {
       starts_at: at(110),
       ends_at: at(111),
     });
-    expect((await action(member, mInProgress.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect((await action(member, mInProgress.id, "join", { plan_revision: 1 })).status).toBe(200);
     expect((await action(other, mInProgress.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
     const mHosted = await publishOk(member, catalog.locationId, {
@@ -599,11 +612,11 @@ describe("GET /v1/me/activities", () => {
     ]);
     const tieDesc = [mInProgress.id, mUnformed.id].sort().reverse();
 
-    const anon = await api("/v1/me/activities");
+    const anon = await api("/v1/trpc/activities.myList");
     expect(anon.status).toBe(401);
 
     const get = async (token: string, query = "") => {
-      const res = await api(`/v1/me/activities${query}`, { headers: bearer(token) });
+      const res = await api(`/v1/trpc/activities.myList${query}`, { headers: bearer(token) });
       expect(res.status).toBe(200);
       return (await res.json()) as ListResponse<Detail>;
     };
@@ -675,12 +688,18 @@ describe("GET /v1/me/activities", () => {
     expect(page3.items.map((a) => a.id)).toEqual([mEnded.id]);
     expect(page3.next_cursor).toBeNull();
 
-    const badRole = await api("/v1/me/activities?role=owner", { headers: bearer(member.token) });
+    const badRole = await api("/v1/trpc/activities.myList?role=owner", {
+      headers: bearer(member.token),
+    });
     expect(badRole.status).toBe(400);
     expect(((await badRole.json()) as Problem).code).toBe("validation_failed");
-    const badWhen = await api("/v1/me/activities?when=soon", { headers: bearer(member.token) });
+    const badWhen = await api("/v1/trpc/activities.myList?when=soon", {
+      headers: bearer(member.token),
+    });
     expect(badWhen.status).toBe(400);
-    const badCursor = await api("/v1/me/activities?cursor=bad", { headers: bearer(member.token) });
+    const badCursor = await api("/v1/trpc/activities.myList?cursor=bad", {
+      headers: bearer(member.token),
+    });
     expect(badCursor.status).toBe(400);
     expect(((await badCursor.json()) as Problem).errors?.[0]?.path).toBe("query.cursor");
   });

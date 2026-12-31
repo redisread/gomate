@@ -13,18 +13,244 @@ export const testEnv = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] 
 type Entrypoint = { fetch(request: Request): Promise<Response> };
 
 /** Calls the public API entry (default export), as the API domain would. */
-export function api(path: string, init: RequestInit = {}): Promise<Response> {
-  return SELF.fetch(new Request(`${API_ORIGIN}${path}`, init));
+export async function api(path: string, init: RequestInit = {}): Promise<Response> {
+  const pseudo = isPseudoTrpcPath(path) ? trpcInput(path, init) : null;
+  const method = (init.method ?? "GET").toUpperCase();
+  const actualPath = pseudo
+    ? method === "GET"
+      ? `/v1/trpc/${pseudo.procedure}?batch=1&input=${encodeURIComponent(JSON.stringify({ 0: pseudo.input }))}`
+      : `/v1/trpc/${pseudo.procedure}?batch=1`
+    : path;
+  const request = new Request(
+    `${API_ORIGIN}${actualPath}`,
+    pseudo && method !== "GET"
+      ? {
+          ...init,
+          method: "POST",
+          body: JSON.stringify({ 0: pseudo.input }),
+          headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+        }
+      : init,
+  );
+  const response = await SELF.fetch(request);
+  return pseudo ? unwrapTrpcResponse(response) : response;
 }
 
 /** Calls the Web service-binding entrypoint (WebEntry), as gomate-web would. */
-export function web(path: string, init: RequestInit = {}): Promise<Response> {
+export async function web(path: string, init: RequestInit = {}): Promise<Response> {
   const entry = (workerExports as unknown as Record<string, Entrypoint>).WebEntry;
   if (!entry) throw new Error("WebEntry service entrypoint is not exported");
   // The Web Worker forwards requests with redirect: "manual" (contract §8);
   // service-binding calls otherwise follow 302s into paths the API does not serve.
-  const request = new Request(`${APP_ORIGIN}${path}`, { redirect: "manual", ...init });
-  return entry.fetch(request);
+  const pseudo = isPseudoTrpcPath(path) ? trpcInput(path, init) : null;
+  const method = (init.method ?? "GET").toUpperCase();
+  const actualPath = pseudo
+    ? method === "GET"
+      ? `/v1/trpc/${pseudo.procedure}?batch=1&input=${encodeURIComponent(JSON.stringify({ 0: pseudo.input }))}`
+      : `/v1/trpc/${pseudo.procedure}?batch=1`
+    : path;
+  const request = new Request(
+    `${APP_ORIGIN}${actualPath}`,
+    pseudo && method !== "GET"
+      ? {
+          redirect: "manual",
+          ...init,
+          method: "POST",
+          body: JSON.stringify({ 0: pseudo.input }),
+          headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+        }
+      : { redirect: "manual", ...init },
+  );
+  const response = await entry.fetch(request);
+  return pseudo ? unwrapTrpcResponse(response) : response;
+}
+
+function isPseudoTrpcPath(path: string): boolean {
+  return path.startsWith("/v1/trpc/") && !path.includes("batch=1");
+}
+
+function trpcInput(
+  path: string,
+  init: RequestInit,
+): { procedure: string; input: Record<string, unknown> } | null {
+  const parsed = new URL(path, API_ORIGIN);
+  const suffix = parsed.pathname.slice("/v1/trpc/".length);
+  const parts = suffix.split("/").filter(Boolean);
+  if (parts.length === 0) return null;
+  const [root, id, action, target, tail] = parts;
+  const query = parsed.searchParams;
+  const body =
+    typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+  const snake = (name: string): unknown => body[name];
+  const listInput = (prefix: string): Record<string, unknown> => ({
+    ...(query.get("city_id") ? { cityId: query.get("city_id") } : {}),
+    ...(query.get("location_id") ? { locationId: query.get("location_id") } : {}),
+    ...(query.get("type") ? { type: query.get("type") } : {}),
+    ...(query.has("tag_ids") ? { tagIds: query.get("tag_ids")!.split(",").filter(Boolean) } : {}),
+    ...(query.get("q") ? { q: query.get("q") } : {}),
+    ...(query.has("has_open")
+      ? { hasOpen: query.get("has_open") === "1" ? true : query.get("has_open") }
+      : {}),
+    ...(query.get("role") ? { role: query.get("role") } : {}),
+    ...(query.get("when") ? { when: query.get("when") } : {}),
+    ...(query.get("cursor") ? { cursor: query.get("cursor") } : { cursor: null }),
+    limit: Number(query.get("limit") ?? 20),
+    ...(prefix === "locations.list" ? {} : {}),
+  });
+  if (root === "catalog.cities" || root === "catalog.tags") return { procedure: root, input: {} };
+  if (root === "locations.list")
+    return { procedure: id ? "locations.get" : root, input: id ? { id } : listInput(root) };
+  if (root === "locations.get") return { procedure: root, input: { id } };
+  if (root === "activities.list") {
+    if (!id && (init.method ?? "GET").toUpperCase() !== "GET") {
+      return {
+        procedure: "activities.publish",
+        input: {
+          requestKey: snake("request_key"),
+          title: snake("title"),
+          description: snake("description") ?? "",
+          primaryLocationId: snake("primary_location_id"),
+          type: snake("type"),
+          tagIds: snake("tag_ids") ?? [],
+          startsAt: snake("starts_at"),
+          endsAt: snake("ends_at"),
+          capacity: snake("capacity"),
+          isMultiStop: snake("is_multi_stop") ?? false,
+        },
+      };
+    }
+    if (!id) return { procedure: root, input: listInput(root) };
+    if ((init.method ?? "GET").toUpperCase() === "PATCH")
+      return {
+        procedure: "activities.patch",
+        input: {
+          id,
+          planRevision: snake("plan_revision"),
+          ...(body.title !== undefined ? { title: body.title } : {}),
+          ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.type !== undefined ? { type: body.type } : {}),
+          ...(body.tag_ids !== undefined ? { tagIds: body.tag_ids } : {}),
+          ...(body.capacity !== undefined ? { capacity: body.capacity } : {}),
+          ...(body.is_multi_stop !== undefined ? { isMultiStop: body.is_multi_stop } : {}),
+          ...(body.starts_at !== undefined ? { startsAt: body.starts_at } : {}),
+          ...(body.ends_at !== undefined ? { endsAt: body.ends_at } : {}),
+          ...(body.primary_location_id !== undefined
+            ? { primaryLocationId: body.primary_location_id }
+            : {}),
+        },
+      };
+    if (action === "members" && tail === "remove")
+      return { procedure: "activities.removeMember", input: { id, userId: target } };
+    if (action === "members") return { procedure: "activities.members", input: { id } };
+    if (["join", "leave", "confirm", "cancel"].includes(action ?? "")) {
+      return {
+        procedure: `activities.${action}`,
+        input: {
+          id,
+          ...(body.plan_revision !== undefined ? { planRevision: body.plan_revision } : {}),
+        },
+      };
+    }
+    if (action === "remove")
+      return { procedure: "activities.removeMember", input: { id, userId: body.user_id } };
+    return { procedure: "activities.get", input: { id } };
+  }
+  if (root === "activities.myList") return { procedure: root, input: listInput(root) };
+  if (root === "activities.publish") {
+    return {
+      procedure: root,
+      input: {
+        requestKey: snake("request_key"),
+        title: snake("title"),
+        description: snake("description") ?? "",
+        primaryLocationId: snake("primary_location_id"),
+        type: snake("type"),
+        tagIds: snake("tag_ids") ?? [],
+        startsAt: snake("starts_at"),
+        endsAt: snake("ends_at"),
+        capacity: snake("capacity"),
+        isMultiStop: snake("is_multi_stop") ?? false,
+      },
+    };
+  }
+  if (root === "activities.patch")
+    return {
+      procedure: root,
+      input: {
+        id,
+        planRevision: snake("plan_revision"),
+        ...(body.title !== undefined ? { title: body.title } : {}),
+      },
+    };
+  if (root === "me.get")
+    return {
+      procedure: (init.method ?? "GET").toUpperCase() === "PATCH" ? "me.patch" : root,
+      input: (init.method ?? "GET").toUpperCase() === "PATCH" ? body : {},
+    };
+  if (root === "me.patch") return { procedure: root, input: body };
+  return null;
+}
+
+async function unwrapTrpcResponse(response: Response): Promise<Response> {
+  const parsed = (await response.json()) as unknown;
+  if (!Array.isArray(parsed))
+    return new Response(JSON.stringify(parsed), {
+      status: response.status,
+      headers: response.headers,
+    });
+  const body = parsed as Array<{
+    result?: { data?: unknown };
+    error?: { data?: Record<string, unknown> };
+  }>;
+  const item = body[0] ?? {};
+  if (item.error) {
+    const data = item.error.data ?? {};
+    const status = typeof data.httpStatus === "number" ? data.httpStatus : 500;
+    return new Response(JSON.stringify({ ...data, status, request_id: data.requestId }), {
+      status,
+      headers: response.headers,
+    });
+  }
+  return new Response(JSON.stringify(item.result?.data ?? null), {
+    status: 200,
+    headers: response.headers,
+  });
+}
+
+export function trpcGet(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+  transport = api,
+): Promise<Response> {
+  const encoded = encodeURIComponent(JSON.stringify({ 0: input }));
+  return transport(`/v1/trpc/${procedure}?batch=1&input=${encoded}`, init);
+}
+
+export function trpcPost(
+  procedure: string,
+  input: unknown,
+  init: RequestInit = {},
+  transport = api,
+): Promise<Response> {
+  return transport(`/v1/trpc/${procedure}?batch=1`, {
+    ...init,
+    method: "POST",
+    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+    body: JSON.stringify({ 0: input }),
+  });
+}
+
+export async function readTrpcBatch(response: Response): Promise<unknown> {
+  return response.json();
+}
+
+export async function trpcData(response: Response): Promise<unknown> {
+  return response.json();
+}
+
+export async function trpcError(response: Response): Promise<unknown> {
+  return response.json();
 }
 
 export function jsonRequest(body: unknown, headers: Record<string, string> = {}): RequestInit {

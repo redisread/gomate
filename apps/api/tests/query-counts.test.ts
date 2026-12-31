@@ -620,7 +620,7 @@ describe("D1 round-trip budgets", () => {
     await testEnv.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?")
       .bind(nearExpiry, user.userId)
       .run();
-    const me = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
+    const me = await web("/v1/trpc/me.get", { headers: { cookie: cookieHeader(user.cookieJar) } });
     expect(me.status).toBe(200);
     const setCookies = me.headers.getSetCookie();
     const refreshed = setCookies.find((line) => line.includes("Max-Age=604800"));
