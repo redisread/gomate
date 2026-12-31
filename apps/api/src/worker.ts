@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { runCron } from "./cron";
 import type { Env } from "./env";
-import { createApp, isPublicCachePath } from "./http/app";
+import { createApp, isPublicTrpcCacheRequest } from "./http/app";
 
 declare global {
   namespace Cloudflare {
@@ -15,23 +15,22 @@ const publicApp = createApp("public");
 const webApp = createApp("web");
 
 /**
- * Only the four viewer-independent public GETs are dispatched to the cached
- * PublicCache entrypoint. Gateway responses differ by request origin (media
- * URLs are expanded to absolute URLs at the response boundary), so the
- * loopback cache key includes the origin to keep each origin's URLs intact.
+ * Only anonymous GET tRPC batches containing viewer-independent public
+ * procedures are dispatched to the cached PublicCache entrypoint. Gateway
+ * responses differ by request origin (media URLs are expanded to absolute
+ * URLs at the response boundary), so the loopback cache key includes origin.
  */
 function cachedPublicReadCacheKey(request: Request): string | null {
-  if (request.method !== "GET") return null;
+  if (!isPublicTrpcCacheRequest(request)) return null;
   const url = new URL(request.url);
-  if (!isPublicCachePath(url.pathname)) return null;
   return `${url.origin}${url.pathname}${url.search}`;
 }
 
 /**
  * Public API entry: bearer opaque tokens only, never browser cookies.
  * Better Auth routes (/v1/auth/*) return 404 here (contract §0.1/§8).
- * Caching is disabled on this gateway entrypoint; only PublicCache consults
- * the Workers Cache.
+ * Caching is disabled on this gateway entrypoint; only eligible anonymous
+ * tRPC reads consult the Workers Cache through PublicCache.
  */
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -53,8 +52,8 @@ export default {
  * Internal Web entry: reachable only through the gomate-v2-web Service Binding
  * (entrypoint: "WebEntry"). Accepts the host-only HttpOnly cookie session and
  * proxies /v1/auth/* to Better Auth. Never exposed on the public API domain.
- * Caching is disabled on this gateway entrypoint; only PublicCache consults
- * the Workers Cache.
+ * Caching is disabled on this gateway entrypoint; only eligible anonymous
+ * tRPC reads consult the Workers Cache through PublicCache.
  */
 export class WebEntry extends WorkerEntrypoint<Env> {
   async fetch(request: Request): Promise<Response> {
