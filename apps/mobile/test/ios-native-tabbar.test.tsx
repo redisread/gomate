@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { openDeterministic as open } from "../test-fixtures";
+import { openDeterministic as open, trpcCalls } from "../test-fixtures";
 import type { App, StubRequest, StubResponse } from "nsh/test";
 import { isHeadless, pressTab } from "./native-tab-support";
 
@@ -160,7 +160,7 @@ function openMode(
 }
 
 function unreadRequests(app: App): number {
-  return app.requests().filter((request) => request.url.includes("/v1/me/unread")).length;
+  return trpcCalls(app, "me.unread").length;
 }
 
 test("guest discover keeps the bar and switches to private prompts", async () => {

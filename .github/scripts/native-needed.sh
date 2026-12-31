@@ -80,7 +80,8 @@ while IFS= read -r file; do
 
   case "$file" in
     apps/mobile/*|ext/gomate-native/*|\
-    packages/app/src/app/native*|packages/app/src/local-store/*|\
+    packages/app/src/app/api.ts|packages/app/src/app/native*|\
+    packages/api-client/*|packages/api-contract/*|packages/app/src/local-store/*|\
     packages/app/src/poster/*|packages/app/src/navigation/*|\
     packages/app/src/screens/ShellScreen.tsx|packages/app/src/places/*|\
     packages/app/src/profile/avatar*|packages/app/src/profile/index.ts|\
