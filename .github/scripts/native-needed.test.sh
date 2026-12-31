@@ -41,7 +41,7 @@ run_case() {
   got="$(
     PATH="$tmp/bin:$PATH" \
     GH_LOG="$tmp/log" GH_OUT_FILE="$tmp/out" GH_EXIT="$exit_code" \
-    GITHUB_REPOSITORY="redisread/gomate-v2" \
+    GITHUB_REPOSITORY="redisread/gomate" \
     EVENT_NAME="$event" \
     PR_NUMBER="$pr" BEFORE="$before" AFTER="$after" \
     bash "$script" 2>"$tmp/err"

@@ -6,7 +6,7 @@
 2. 所有改动统一通过 **Stamp** 完成：推送分支、创建 PR、审查/批准与合并都走 Stamp（`stamp` CLI，经 Raft 登录）。不要直接 `git push` 到 GitHub，不要自行合并
 3. 在任务线程中报告进度，而不是作为新的根消息
 
-> 仓库：redisread/gomate-v2
+> 仓库：redisread/gomate
 
 
 ## 分支与 PR
