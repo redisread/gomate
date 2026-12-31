@@ -53,15 +53,13 @@ test("maps tRPC errors to ApiError with status, request ID and Retry-After", asy
         JSON.stringify([
           {
             error: {
-              json: {
-                message: "Too many requests",
-                code: -32004,
-                data: {
-                  code: "rate_limited",
-                  httpStatus: 429,
-                  requestId: "req_trpc_rate",
-                  errors: [],
-                },
+              message: "Too many requests",
+              code: -32004,
+              data: {
+                code: "rate_limited",
+                httpStatus: 429,
+                requestId: "req_trpc_rate",
+                errors: [],
               },
             },
           },
@@ -85,4 +83,39 @@ test("maps tRPC errors to ApiError with status, request ID and Retry-After", asy
   assert.equal(mapped.status, 429);
   assert.equal(mapped.problem?.request_id, "req_trpc_rate");
   assert.equal(mapped.retryAfter, 17);
+});
+
+test("maps a non-first batched tRPC error without reading responseJSON index zero", async () => {
+  const client = createTrpcClient({
+    origin: "https://api.gomate.test",
+    fetch: async () =>
+      new Response(
+        JSON.stringify([
+          { result: { data: { items: [] } } },
+          {
+            error: {
+              message: "Too many requests",
+              code: -32004,
+              data: { code: "rate_limited", httpStatus: 429, requestId: "req_batch_1" },
+            },
+          },
+        ]),
+        {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "9" },
+        },
+      ),
+  });
+
+  let thrown: unknown;
+  try {
+    await Promise.all([client.catalog.cities.query(), client.me.get.query()]);
+  } catch (error) {
+    thrown = error;
+  }
+  const mapped = trpcErrorToApiError(thrown);
+  assert.ok(mapped instanceof ApiError);
+  assert.equal(mapped.code, "rate_limited");
+  assert.equal(mapped.problem?.request_id, "req_batch_1");
+  assert.equal(mapped.retryAfter, 9);
 });

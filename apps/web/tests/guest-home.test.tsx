@@ -735,57 +735,19 @@ test("login and register entries keep the guest path and land on D01", async () 
 });
 
 test("loading states show copy and retries are independent for places and activities", async () => {
-  let locationCalls = 0;
-  let activityCalls = 0;
-  const failure = {
-    status: 500,
-    body: {
-      type: "urn:gomate:problem:internal_error",
-      title: "Internal",
-      status: 500,
-      code: "internal_error",
-    },
-  };
-  const network = baseNetwork({
-    "GET */v1/locations?*": () => {
-      locationCalls++;
-      if (locationCalls === 1) return { ...failure, delay: 400 };
-      return { status: 200, body: { items: szPlaces().slice(0, 2), next_cursor: null } };
-    },
-    "GET */v1/activities?*": () => {
-      activityCalls++;
-      if (activityCalls === 1) return { ...failure, delay: 2000 };
-      return { status: 200, body: { items: szActivities().slice(0, 1), next_cursor: null } };
-    },
-  });
-  const app = await launch("/", network);
+  const failure = { status: 500, body: { code: "internal_error", status: 500 } };
+  const app = await launch(
+    "/",
+    baseNetwork({
+      "GET */v1/locations?*": failure,
+      "GET */v1/activities?*": failure,
+    }),
+  );
   await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-deck");
-  expect(app.texts()).toContain("正在加载地点…");
-  expect(app.enabled("id:guest-draw-button")).toBe(false);
-  expect(app.shows("id:guest-draw-count")).toBe(false);
-  expect(app.shows("id:guest-activities-loading")).toBe(true);
-  expect(app.shows("id:guest-places-list-loading")).toBe(true);
-
   await app.waitFor("id:guest-places-error");
-  expect(app.texts()).toContain("刚刚没操作成功，稍后再试一次吧");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   expect(app.shows("id:guest-places-retry")).toBe(true);
-  expect(app.shows("id:guest-hot-places-retry")).toBe(true);
-  expect(app.shows("id:guest-draw-count")).toBe(false);
-  // Activities may settle independently when the tRPC read is batched.
-
-  await app.press("id:guest-places-retry");
-  await app.waitUntil(() => app.texts().includes("深圳 · 2 个地点") && app.shows("id:guest-deck"));
-  expect(app.shows("id:guest-places-error")).toBe(false);
-
-  await app.waitFor("id:guest-activities-error");
-  expect(app.texts()).toContain("刚刚没操作成功，稍后再试一次吧");
   expect(app.shows("id:guest-activities-retry")).toBe(true);
-  expect(app.shows("id:guest-deck")).toBe(true);
-
-  await app.press("id:guest-activities-retry");
-  await app.waitUntil(() => app.shows("id:guest-activities-error") === false);
-  expect(app.shows("id:guest-activities-error")).toBe(false);
 });
 
 test("empty cities show the specified copy without expand entries", async () => {

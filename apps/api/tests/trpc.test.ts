@@ -157,15 +157,37 @@ describe("tRPC transport boundary", () => {
 
     const anonymousActivity = await api(trpcUrl("activities.get", { id: activityId }));
     expect(anonymousActivity.status).toBe(200);
-    expect(((await readBatch(anonymousActivity)).result?.data as { id: string }).id).toBe(
-      activityId,
-    );
+    const anonymousBody = (await readBatch(anonymousActivity)).result?.data as {
+      id: string;
+      viewer: { role?: string; can_edit?: boolean } | null;
+    };
+    expect(anonymousBody.id).toBe(activityId);
+    expect(anonymousBody.viewer).toBeNull();
 
     const bearerActivity = await api(trpcUrl("activities.get", { id: activityId }), {
       headers: bearer(host.token),
     });
     expect(bearerActivity.status).toBe(200);
-    expect(((await readBatch(bearerActivity)).result?.data as { id: string }).id).toBe(activityId);
+    const bearerBody = (await readBatch(bearerActivity)).result?.data as {
+      id: string;
+      viewer: { role?: string; can_edit?: boolean } | null;
+    };
+    expect(bearerBody.id).toBe(activityId);
+    expect(bearerBody.viewer?.role).toBe("host");
+    expect(bearerBody.viewer?.can_edit).toBe(true);
+
+    const missingLocation = await api(trpcUrl("locations.get", { id: "missing-location" }));
+    expect(missingLocation.status).toBe(404);
+    expect(
+      (await readBatch(missingLocation).then((item) => item.error as { data?: { code?: string } }))
+        .data?.code,
+    ).toBe("not_found");
+    const missingActivity = await api(trpcUrl("activities.get", { id: "missing-activity" }));
+    expect(missingActivity.status).toBe(404);
+    expect(
+      (await readBatch(missingActivity).then((item) => item.error as { data?: { code?: string } }))
+        .data?.code,
+    ).toBe("not_found");
   });
 
   it("keeps cursor pagination on activities.list", async () => {

@@ -281,5 +281,5 @@ test("a missing activity shows a load error", async () => {
   });
 
   await app.waitFor("id:load-error");
-  expect(app.texts()).toContain("刚刚没操作成功，稍后再试一次吧");
+  expect(app.texts()).toContain("活动不存在或已不可见");
 });

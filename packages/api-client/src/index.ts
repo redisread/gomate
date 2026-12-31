@@ -56,11 +56,7 @@ export class ApiError extends Error {
 
 export function trpcErrorToApiError(error: unknown): ApiError | null {
   if (!isTRPCClientError(error)) return null;
-  const responseJSON = error.meta?.["responseJSON"];
-  const responseError = Array.isArray(responseJSON)
-    ? (responseJSON[0] as { error?: { json?: { data?: unknown } } } | undefined)?.error?.json
-    : undefined;
-  const data = (error.data ?? responseError?.data) as
+  const data = error.data as
     | { code?: unknown; httpStatus?: unknown; requestId?: unknown; errors?: unknown }
     | null
     | undefined;

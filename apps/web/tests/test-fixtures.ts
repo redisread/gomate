@@ -139,14 +139,13 @@ function networkResponse(value: unknown, request: Req): Promise<StubResponse> {
 }
 
 function networkMatch(network: Net, method: string, url: string): unknown {
-  const target = `${method} ${url}`;
   for (const [key, value] of Object.entries(network)) {
     const separator = key.indexOf(" ");
     const keyMethod = separator < 0 ? "GET" : key.slice(0, separator);
     const pattern = separator < 0 ? key : key.slice(separator + 1);
     if (keyMethod !== method) continue;
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replaceAll("*", ".*");
-    if (new RegExp(`^${escaped}$`).test(target)) return value;
+    if (new RegExp(`^${escaped}$`).test(url)) return value;
   }
   return undefined;
 }
@@ -177,6 +176,23 @@ function trpcPath(procedure: string, input: Record<string, unknown>): string {
   return suffix.length > 0 ? `${path}?${suffix}` : path;
 }
 
+export interface TrpcCall {
+  procedure: string;
+  input: Record<string, unknown>;
+}
+
+const TRPC_CALLS = Symbol.for("gomate.test.trpcCalls");
+
+function trpcCalls(): TrpcCall[] {
+  const global = globalThis as typeof globalThis & { [TRPC_CALLS]?: TrpcCall[] };
+  global[TRPC_CALLS] ??= [];
+  return global[TRPC_CALLS]!;
+}
+
+export function trpcCallsFor(procedure?: string): TrpcCall[] {
+  return trpcCalls().filter((call) => procedure === undefined || call.procedure === procedure);
+}
+
 function trpcNetwork(network: Net): Net {
   const handler = async (request: Req) => {
     const url = new URL(request.url);
@@ -196,6 +212,7 @@ function trpcNetwork(network: Net): Net {
           ? inputEntry.json
           : (inputEntry ?? {})
       ) as Record<string, unknown>;
+      trpcCalls().push({ procedure, input });
       const restUrl = new URL(trpcPath(procedure, input), request.url);
       const fixture = networkMatch(network, "GET", restUrl.toString());
       if (fixture === undefined) {
@@ -251,7 +268,28 @@ function trpcNetwork(network: Net): Net {
         ...request,
         url: restUrl.toString(),
       })) as { status?: number; headers?: Record<string, string>; body?: unknown; error?: string };
-      if (response.error || (response.status ?? 200) >= 400) return response;
+      if (response.error) return response;
+      if ((response.status ?? 200) >= 400) {
+        const problem = response.body as {
+          code?: string;
+          status?: number;
+          request_id?: string;
+          errors?: unknown;
+        };
+        results.push({
+          error: {
+            message: problem.code ?? "request_failed",
+            code: -32004,
+            data: {
+              code: problem.code ?? `http_${response.status}`,
+              httpStatus: problem.status ?? response.status ?? 500,
+              requestId: problem.request_id ?? "req_fixture_error",
+              ...(problem.errors ? { errors: problem.errors } : {}),
+            },
+          },
+        });
+        continue;
+      }
       results.push({ result: { data: response.body } });
     }
     return { status: 200, headers: { "content-type": "application/json" }, body: results };
