@@ -8,6 +8,14 @@ Web / Mobile → packages/app + packages/api-client → apps/api → D1 / R2
      └── Web Worker 同源 /v1、/map 代理
 ```
 
+## 前后端交互
+
+- **客户端（Web / iOS / Android）业务协议**：三端均基于 NSH + TypeScript，共享同一份 `@gomate/api-contract` 与 `@gomate/api-client`，所有 JSON 业务接口统一通过 **HTTPS + tRPC（`/v1/trpc/*`）** 通信，后端由 **Hono** 承接统一中间件（Request ID、CSRF、缓存、媒体 URL 转换）并挂载 tRPC adapter。
+- **Cloudflare Web Worker → API Worker**：使用 **HTTP Service Binding（`fetch` 原样透传）** 转发 `/v1/*` 到 API Worker 的内部 `WebEntry` 入口，保留同源 Cookie、重定向与响应头，不使用 Workers RPC（除非未来 Web Worker 承担 SSR 或服务端聚合逻辑）。
+- **Web 与 Mobile 的差异仅在入口与鉴权**：Web 走同源域名 + `HttpOnly` Cookie + 写请求 `Origin` 校验；iOS / Android 直连 API 域名 + Bearer Token（OAuth2/PKCE，401 自动刷新），API 公开入口不接受浏览器 Cookie。
+
+> 注：Workers RPC 是 Cloudflare Worker 之间的内部通信机制，不是面向浏览器、iOS 或 Android 等外部客户端的通信协议。
+
 ## 模块
 
 | 模块 | 责任 |
