@@ -27,7 +27,7 @@
 
 ## 验收截图与报告
 
-- 验收截图与报告默认留在PR 说明中，不提交进仓库。带上变更前和变更后的 UI效果截图 比对表格.
+- 验收截图与报告默认留在 PR 说明中，不提交进仓库。涉及 UI/样式/布局/动效的 PR 必须内联 GitHub 原生附件 `![...](https://github.com/user-attachments/assets/...)`；只写本地路径或“已截图”无效。人类使用 Attach files，Agent 使用 `gh >= 2.99.0` 的 `gh pr edit/comment --attach`，禁止浏览器自动化和第三方图床。
 
 ## 构建与任务图（Turborepo）
 
