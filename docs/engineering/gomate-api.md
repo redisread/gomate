@@ -1,6 +1,6 @@
 # gomate-api：Cloudflare 后端
 
-[工程总览](overview.md) · [客户端](gomate-client.md) · [API 契约](../api-contract-phase1.md)
+[工程总览](overview.md) · [客户端](gomate-client.md) · [API 契约](../../apps/api/README.md)
 
 `apps/api` 是一个 Workers + Hono Worker。HTTP 路由、领域模块、D1 访问、定时任务和内部 Web 入口在同一部署中协作，模块是代码边界，不是独立服务。
 

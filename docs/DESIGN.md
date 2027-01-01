@@ -29,4 +29,4 @@ GoMate 帮人把「周末想出去走走」变成一次有人同行的出门计�
 
 活动页才是正式安排。私聊是问事，不占名额。加入、确认、发消息和权限都以后端当前事实为准。加载失败不显示成功，登录后回跳不自动替用户报名。
 
-产品行为的细节见[游客首页设计](design/guest-home.md)、[暖色主题设计](design/warm-theme.md)、[地点页设计](design/places-desktop.md)和[活动契约](api-contract-phase1.md)。
+产品行为的细节见[游客首页设计](design/guest-home.md)、[暖色主题设计](design/warm-theme.md)、[地点页设计](design/places-desktop.md)和[活动契约](../apps/api/README.md)。

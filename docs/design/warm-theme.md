@@ -11,7 +11,7 @@
 - 登录后外壳：窄窗顶栏 / 底栏，宽窗顶栏 / 侧栏 / 账户区。
 - 发现 D01 / D01W、城市切换 D05、地点 P01 / P02、活动详情 A02、分享 A03。
 - 发布与编辑 H01–H12（表单、复盘、成功页）、我的行程 J01–J04、消息列表与对话、通知列表与详情、我的 S06 / S07。屏蔽与举报 UI 已下线，历史接口与深链兼容说明见 `docs/design/profile.md`。
-- 登录 / 注册 S01 / S02、邮箱验证 `/verify-email`、重置密码 `/reset-password`。浏览器 OAuth `/consent` 前端链路已下线，原生 OAuth token 契约见 `docs/api-contract-phase1.md` §8。
+- 登录 / 注册 S01 / S02、邮箱验证 `/verify-email`、重置密码 `/reset-password`。浏览器 OAuth `/consent` 前端链路已下线，原生 OAuth token 由当前 API 契约约束。
 - 全部现行弹层（确认、分享、城市切换、地点/标签选择等）、空态、错误态、加载态、未读徽标。屏蔽与举报弹层已下线。
 
 **不改**：业务逻辑、路由、文案、数据口径、API、数据库、原生端 Rust 代码、游客首页的功能与版式。游客首页只做一处颜色对齐（`muted` 调深，见 §3.4）。
@@ -241,7 +241,7 @@ NSH 0.12.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 | 我的 S06 / S07 | 见 `docs/design/profile.md`（v2，2026-12-20）：只读身份卡（头像 56/72 琥珀底、昵称 800 作 H1、简介只读 +「编辑资料」次按钮）；账号卡设置行列表（邮箱验证状态胶囊 + 行内发送验证邮件、当前城市、退出登录红字行）；编辑态为手机独立编辑页 / 宽窗居中弹层，表单按 §4.3，保存置灰与短暂 toast 按其约定 |
 | 登录 / 注册 S01 / S02 | 居中卡片 `bg-card border border-border rounded-(--radius-panel) shadow-card p-6`，卡顶 `BrandMark` + 「GoMate」；主按钮琥珀胶囊；输入框按 §4.3；切换登录/注册、忘记密码用 `amber-ink` 链接；错误文字砖红 |
 | verify-email / reset-password | 同上居中卡片；成功块 `green-soft + green`；过期/失败砖红或中性，按钮按 §4.2 |
-| 浏览器 OAuth consent | 已下线，不属于现行 Web UI；原生 OAuth token 契约见 `docs/api-contract-phase1.md` §8 |
+| 浏览器 OAuth consent | 已下线，不属于现行 Web UI；原生 OAuth token 由当前 API 契约约束 |
 | 全部弹层 | §4.6 |
 
 ## 6. 不做的事

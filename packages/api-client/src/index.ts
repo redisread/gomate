@@ -7,7 +7,7 @@
  *
  * The OpenAPI snapshot and generated types (task #6) replace the small
  * hand-written DTOs below; the transport keeps the Problem Details
- * handling defined in docs/api-contract-phase1.md §0.3.
+ * handling defined by the API contract.
  */
 
 import { isTRPCClientError } from "@trpc/client";
