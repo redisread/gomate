@@ -82,7 +82,7 @@ pnpm --filter @gomate/mobile run test:screenshots
 | [Web 说明](../apps/web/README.md) | Web 宿主、PWA、静态资源与同源代理 |
 | [Mobile 说明](../apps/mobile/README.md) | iOS / Android 宿主与平台能力 |
 | [发布和回滚](release.md) | API、Web 与 Mobile 的发布、回滚和兼容性要求 |
-| [API 契约](api-contract-phase1.md) | API 契约与客户端边界 |
+| [API 契约](../apps/api/README.md) | API 契约与客户端边界 |
 | [架构总览](architecture/overview.md) | 领域模块与跨模块架构 |
 | [设计总览](DESIGN.md) | 产品体验、导航、主题与游客首页 |
 

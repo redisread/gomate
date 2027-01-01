@@ -35,4 +35,4 @@ Web / Mobile → packages/app + packages/api-client → apps/api → D1 / R2
 - 公开 DTO 不暴露普通成员身份。私有请求每次重新检查会话与领域关系。
 - 地点被活动引用后，关键导航字段不能原地迁移。确认活动会停止招募，退出不会自动重开。
 
-工程结构见[工程总览](../engineering/overview.md)，产品体验见[设计总览](../DESIGN.md)，接口字段见[API 契约](../api-contract-phase1.md)。
+工程结构见[工程总览](../engineering/overview.md)，产品体验见[设计总览](../DESIGN.md)，接口字段见[API 契约](../../apps/api/README.md)。
