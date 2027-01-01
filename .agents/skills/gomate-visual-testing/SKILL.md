@@ -14,6 +14,14 @@ description: GoMate 跨端视觉测试闭环：从设计范围、headless 结构
 
 本 Skill 只新增流程和命令模板，不改变应用代码、测试、CI、主题 token 或部署配置。先确认当前 checkout 的宿主目录与工具版本；不要从历史文档推断当前实现。
 
+## 硬红线（UI PR 不可合并）
+
+- 任何涉及 Web 或原生 UI、样式、布局、动效、主题、Safe Area、TabBar、Sheet 或交互状态的 PR，描述中必须包含可直接渲染的 GitHub 原生附件图片：`![...](https://github.com/user-attachments/assets/...)`。
+- 只写 `/tmp/...`、本机路径、附件路径、文件名或“已截图”文字均无效；这类 PR 在审查阶段直接打回，禁止批准/合并。
+- 不得把临时 PNG 提交到仓库，不得使用浏览器自动化上传，不得使用 Gist 或其他第三方图床。
+- 人类可在 GitHub PR 编辑框使用 **Attach files**；Agent/CLI 创建 PR 仍走 Stamp，随后要求 `gh >= 2.99.0`，使用 `gh pr edit <N> -R redisread/gomate --body-file <body.md> --attach '/tmp/gomate-visual-shots/before.png#Before' --attach '/tmp/gomate-visual-shots/after.png#After'`，或 `gh pr comment <N> -R redisread/gomate --attach ...`。GitHub CLI 会生成 `https://github.com/user-attachments/assets/...` URL，必须将其以内联 Markdown 写入 PR 描述/评论。
+- 若缺少模拟器、设备或其他环境，只能在“尚未验证”中明确说明；已执行的截图仍必须上传并内联，不能用本地路径替代。
+
 ## 1. 先判定测试层
 
 | 问题 | headless / Web 结构测试 | 真实 Web 浏览器/NSH 模拟器 |
@@ -72,6 +80,7 @@ Headless 必须断言：
 - 固定 viewport、device scale factor、语言、时区、系统外观和 reduced-motion 设置。
 - 等待页面 ready、图片 `naturalWidth`、字体/动画稳定；不要用任意长 sleep 掩盖 race。
 - 截图只放任务附件或 PR evidence；仓库只保留少量必要 golden，并写清保留理由。
+- 已执行的截图必须上传为 GitHub 原生附件，并以内联 `![...](https://github.com/user-attachments/assets/...)` 形式出现在 PR 描述/评论；仅记录本地路径视为无证据。
 
 ### 4.2 截图序列
 
@@ -166,8 +175,8 @@ mkdir /tmp/gomate-mac.lock && printf 'Jef visual skill\n' > /tmp/gomate-mac.lock
 - Code commit: <sha>
 - Design matrix: <链接或小表格>
 - Headless: <命令> — <结果>
-- Web screenshots: <viewport/DPR/主题/路径> — <附件路径>
-- Native screenshots: <target/device/OS> — <附件路径或未执行原因>
+- Web screenshots: <viewport/DPR/主题/路径> — `![...](https://github.com/user-attachments/assets/...)` 或未执行原因
+- Native screenshots: <target/device/OS> — `![...](https://github.com/user-attachments/assets/...)` 或未执行原因
 - Accessibility: <contrast/focus/reduced-motion/labels>
 - Performance: <scroll/transition evidence; measurement or limitation>
 - Diff verdict: expected / regression / environmental

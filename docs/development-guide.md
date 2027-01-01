@@ -74,6 +74,8 @@ pnpm --filter @gomate/web run test:screenshots
 pnpm --filter @gomate/mobile run test:screenshots
 ```
 
+涉及 UI/样式/布局/动效的 PR，截图必须上传为 GitHub 原生附件并以内联 Markdown 出现在 PR 描述中：`![...](https://github.com/user-attachments/assets/...)`。人类使用 PR 编辑框 **Attach files**；Agent/CLI 创建 PR 走 Stamp 后，使用 `gh >= 2.99.0` 的 `gh pr edit <N> -R redisread/gomate --body-file <body.md> --attach '/tmp/gomate-visual-shots/before.png#Before' --attach '/tmp/gomate-visual-shots/after.png#After'` 或 `gh pr comment <N> -R redisread/gomate --attach ...`。只写 `/tmp/...`、附件路径或“已截图”无效；不得提交临时 PNG、使用浏览器自动化或第三方图床。
+
 ## 相关文档
 
 | 文档 | 内容 |
