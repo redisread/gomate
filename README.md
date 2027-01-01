@@ -54,10 +54,12 @@ GoMate 是一款同城地点发现与活动找人应用，帮助用户发现地�
 
 ## 技术栈与架构概览
 
+完整的、按当前配置实读的技术栈与工具链清单见 [docs/tech-stack.md](docs/tech-stack.md)；架构边界与数据流见 [docs/engineering/overview.md](docs/engineering/overview.md)。
+
 | 层级 | 目录 | 职责 |
 | --- | --- | --- |
 | 共享界面 | `packages/app` | NSH + TSX 共享界面、导航与用户流程 |
-| API 契约与客户端 | `packages/api-client` | OpenAPI 3.1 契约、生成类型与薄 HTTP 客户端 |
+| API 契约与客户端 | `packages/api-contract`、`packages/api-client` | tRPC router/schema、类型化客户端与 OpenAPI 漂移快照 |
 | Web 宿主 | `apps/web` | Workers Static Assets、PWA 资源与同源 `/v1` Service Binding |
 | 移动端宿主 | `apps/mobile`、`ext/gomate-native` | iOS / Android 宿主、平台能力与安全存储 |
 | 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、Cron 与可替换的 Resend 兼容发信适配器 |
@@ -100,7 +102,8 @@ apps/
 └── mobile/              # NSH 移动端宿主与 iOS / Android 适配
 packages/
 ├── app/                 # 共享 TSX 界面与用户流程
-└── api-client/          # OpenAPI 契约、生成类型与 HTTP 客户端
+├── api-contract/        # tRPC router/schema 与共享 DTO
+└── api-client/          # tRPC 客户端、OpenAPI 漂移快照与 HTTP transport
 ext/gomate-native/       # GoMate 原生模块
 
 docs/                    # 设计、契约与发布文档
