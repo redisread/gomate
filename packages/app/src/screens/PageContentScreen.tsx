@@ -1,4 +1,4 @@
-import { Scroll, Text, View } from "nsh";
+import { safeArea, Scroll, Text, View, windowSize } from "nsh";
 import { ActivityDetailContent } from "./ActivityDetailScreen";
 import { AppearancePage } from "../appearance/AppearancePage";
 import type { DraftError } from "../core/activity-form";
@@ -432,6 +432,7 @@ export function pageContent(props: PageContentScreenProps) {
       onOpenActivity={(id) => navigate({ name: "activity", id })}
     />
   );
+  const discoverWideGrid = (): boolean => !narrow() && windowSize().width >= 1024;
   const discoverListView = (
     <DiscoverList
       cityName={cityName}
@@ -444,6 +445,7 @@ export function pageContent(props: PageContentScreenProps) {
       tags={tags}
       filterState={discoverFilterState}
       typePulse={typePulse}
+      wideGrid={discoverWideGrid}
       onRetry={() => {
         void loadDiscover(true);
       }}
@@ -597,10 +599,14 @@ export function pageContent(props: PageContentScreenProps) {
         <View testID="discover-split" class="flex-1 flex-row">
           <View
             testID="discover-list-pane"
-            class="w-[380px] border-r border-border"
+            class={
+              discoverWideGrid()
+                ? "w-[560px] border-r border-border"
+                : "w-[380px] border-r border-border"
+            }
             style={{ position: "relative" }}
           >
-            <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-5">
+            <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-4">
               <View class="w-full gap-4">{discoverListView}</View>
             </Scroll>
           </View>
@@ -630,8 +636,13 @@ export function pageContent(props: PageContentScreenProps) {
       );
     }
     return (
-      <Scroll testID="discover-scroll" class="flex-1" contentClass="p-5">
-        <View class="w-full max-w-[640px] self-center gap-4">{discoverListView}</View>
+      <Scroll
+        testID="discover-scroll"
+        class="flex-1"
+        contentClass="px-4 pt-3"
+        contentStyle={{ paddingBottom: Math.max(20, safeArea().bottom + 16) }}
+      >
+        <View class="w-full max-w-[640px] self-center gap-3">{discoverListView}</View>
       </Scroll>
     );
   }
@@ -686,8 +697,13 @@ export function pageContent(props: PageContentScreenProps) {
       );
     }
     return (
-      <Scroll testID="places-scroll" class="flex-1" contentClass="p-5">
-        <View class="w-full max-w-[640px] self-center gap-4">{placesListView}</View>
+      <Scroll
+        testID="places-scroll"
+        class="flex-1"
+        contentClass="px-4 pt-3"
+        contentStyle={{ paddingBottom: Math.max(20, safeArea().bottom + 16) }}
+      >
+        <View class="w-full max-w-[640px] self-center gap-3">{placesListView}</View>
       </Scroll>
     );
   }

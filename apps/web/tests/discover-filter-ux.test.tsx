@@ -101,7 +101,6 @@ async function launchWithActivityStub() {
   await app.waitFor("id:discover-summary");
   await app.waitFor("id:activity-card-act-2");
   await app.waitFor("id:filter-tags-open");
-  await app.waitFor("id:filter-common-tag-tag-weekend");
   return { app, requests };
 }
 
@@ -117,10 +116,10 @@ function lastQuery(requests: string[]): URLSearchParams {
 test("tag sheet: draft changes stay local, close discards, reset clears, confirm sends one request", async () => {
   const { app, requests } = await launchWithActivityStub();
 
-  // Only configured common tags appear inline; unknown tags stay in the sheet.
-  expect(app.shows("id:filter-common-tag-tag-weekend")).toBe(true);
-  expect(app.shows("id:filter-common-tag-tag-coffee")).toBe(true);
-  expect(app.shows("id:filter-common-tag-tag-photography")).toBe(true);
+  // Common tags stay inside the sheet so the first screen opens directly to activities.
+  expect(app.shows("id:filter-common-tag-tag-weekend")).toBe(false);
+  expect(app.shows("id:filter-common-tag-tag-coffee")).toBe(false);
+  expect(app.shows("id:filter-common-tag-tag-photography")).toBe(false);
   expect(app.shows("id:filter-common-tag-tag-1")).toBe(false);
   expect(app.shows("id:discover-active-filters")).toBe(false);
 
@@ -193,9 +192,8 @@ test("tag sheet: draft changes stay local, close discards, reset clears, confirm
   expect(app.accessibility("id:filter-tag-tag-coffee")?.selected).toBe(true);
   expect(app.shows("id:filter-common-tag-tag-weekend")).toBe(false);
   expect(app.shows("id:filter-common-tag-tag-coffee")).toBe(false);
-  expect(app.shows("id:filter-common-tag-tag-photography")).toBe(true);
   expect(app.texts()).toContain("筛选：周末、咖啡");
-  expect(app.texts()).toContain("标签 · 2");
+  expect(app.texts()).toContain("筛选 · 2");
 
   // Reopening with the applied draft shows the loaded count; changing it drops the number.
   await app.press("id:filter-tags-open");
@@ -208,16 +206,18 @@ test("tag sheet: draft changes stay local, close discards, reset clears, confirm
   await app.waitUntil(() => !app.shows("id:tag-sheet"));
 });
 
-test("inline common tags apply immediately, selected tags remove, and clear resets both rows once", async () => {
+test("selected tags remove, type filters apply, and clear resets both rows once", async () => {
   const { app, requests } = await launchWithActivityStub();
 
   expect(app.accessibility("id:filter-type-all")?.selected).toBe(true);
-  const beforeCommon = activityRequests(requests).length;
-  await app.press("id:filter-common-tag-tag-weekend");
+  // Pick a tag via the filter sheet.
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+  await app.press("id:tag-option-tag-weekend");
+  await app.waitUntil(() => app.accessibility("id:tag-option-tag-weekend")?.selected === true);
+  await app.press("id:tag-sheet-confirm");
   await app.waitUntil(() => lastQuery(requests).get("tag_ids") === "tag-weekend");
-  expect(activityRequests(requests).length).toBe(beforeCommon + 1);
   expect(app.accessibility("id:filter-tag-tag-weekend")?.selected).toBe(true);
-  expect(app.shows("id:filter-common-tag-tag-weekend")).toBe(false);
   expect(app.texts()).toContain("筛选：周末");
 
   const beforeRemove = activityRequests(requests).length;
@@ -225,7 +225,6 @@ test("inline common tags apply immediately, selected tags remove, and clear rese
   await app.waitUntil(() => lastQuery(requests).get("tag_ids") === null);
   expect(activityRequests(requests).length).toBe(beforeRemove + 1);
   expect(app.shows("id:filter-tag-tag-weekend")).toBe(false);
-  expect(app.shows("id:filter-common-tag-tag-weekend")).toBe(true);
   expect(app.shows("id:discover-active-filters")).toBe(false);
 
   await app.press("id:filter-type-travel");
@@ -239,7 +238,11 @@ test("inline common tags apply immediately, selected tags remove, and clear rese
   expect(app.texts()).not.toContain("✓");
   expect(app.texts()).toContain("筛选：旅行");
 
-  await app.press("id:filter-common-tag-tag-coffee");
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+  await app.press("id:tag-option-tag-coffee");
+  await app.waitUntil(() => app.accessibility("id:tag-option-tag-coffee")?.selected === true);
+  await app.press("id:tag-sheet-confirm");
   await app.waitUntil(() => {
     const query = lastQuery(requests);
     return query.get("type") === "travel" && query.get("tag_ids") === "tag-coffee";
@@ -255,9 +258,15 @@ test("inline common tags apply immediately, selected tags remove, and clear rese
   expect(activityRequests(requests).length).toBe(beforeClear + 1);
   expect(app.accessibility("id:filter-type-travel")?.selected).toBe(false);
   expect(app.shows("id:filter-tag-tag-coffee")).toBe(false);
-  expect(app.shows("id:filter-common-tag-tag-coffee")).toBe(true);
   expect(app.shows("id:discover-active-filters")).toBe(false);
   expect(app.shows("id:filter-clear")).toBe(false);
+});
+
+test("discover random pick button appears with >=2 items and opens an activity", async () => {
+  const { app } = await launchWithActivityStub();
+  expect(app.shows("id:discover-random-pick")).toBe(true);
+  await app.press("id:discover-random-pick");
+  await app.waitFor("id:activity-scroll");
 });
 
 test("unknown tags remain selectable in 更多标签 and the active filter line updates", async () => {
