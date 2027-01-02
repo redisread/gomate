@@ -1,0 +1,274 @@
+name: Nightly CI
+
+# Daily full verification (workspace + native checks + unsigned iOS smoke
+# package). Non-deploy pull-request/push triggers were removed from ci.yml and
+# native-nightly.yml; local checks run via scripts/verify.sh before opening a PR.
+on:
+  schedule:
+    # 02:00 Asia/Shanghai (18:00 UTC)
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print planned tracker action without creating, updating, or closing Issues
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gomate-nightly
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Full CI
+    uses: ./.github/workflows/ci.yml
+    with:
+      native: true
+
+  ios-smoke:
+    name: iOS smoke package (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-native-rust
+        id: native-setup
+        with:
+          rust-target: aarch64-apple-ios
+          components: ios
+          cache-key: nsh-rust-mobile
+          target-cache-key: nsh-app-target-ios-v3
+      - uses: ./.github/actions/setup-workspace
+
+      - name: Smoke-package iOS host (unsigned)
+        run: pnpm --filter @gomate/mobile exec nsh package --target ios
+
+      # Fails if the packaged GoMate.app lacks the AppIcon resources or the
+      # Info.plist CFBundleIcons entries (for example when nsh.json loses its
+      # `icon` and NSH silently emits an icon-less bundle).
+      - name: Verify iOS package icon
+        run: pnpm --filter @gomate/mobile exec node scripts/verify-ios-package.mjs
+
+      - name: Archive nsh build targets
+        if: steps.native-setup.outputs.target-cache-hit != 'true' && success()
+        run: |
+          dirs=()
+          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
+            if [ -d "$dir" ]; then dirs+=("$dir"); fi
+          done
+          test "${#dirs[@]}" -gt 0
+          /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
+          ls -lh nsh-target-cache.tar.zst
+
+      - name: Save NSH and Cargo cache
+        if: success() && steps.native-setup.outputs.rust-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.native-setup.outputs.rust-cache-primary-key }}
+      - name: Save native target cache
+        if: success() && steps.native-setup.outputs.target-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nsh-target-cache.tar.zst
+          key: ${{ steps.native-setup.outputs.target-cache-primary-key }}
+
+      # Packaging may resolve nshm versions and rewrite `apps/mobile/nsh.lock`;
+      # a lockfile drift must be committed, not hidden.
+      - name: Ensure packaging did not rewrite tracked files
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::nsh package modified tracked files (for example apps/mobile/nsh.lock); commit the resolved lockfile."
+            git status --short
+            exit 1
+          fi
+
+      - name: Show sccache stats
+        if: always()
+        run: |
+          if command -v "${SCCACHE_PATH:-sccache}" >/dev/null 2>&1; then
+            "${SCCACHE_PATH:-sccache}" --show-stats
+          fi
+
+  report:
+    needs: [ci, ios-smoke]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      CI_RESULT: ${{ needs.ci.result }}
+      IOS_SMOKE_RESULT: ${{ needs.ios-smoke.result }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+      EVENT_NAME: ${{ github.event_name }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      COMMIT_SHA: ${{ github.sha }}
+      STEP_SUMMARY: ${{ github.step_summary }}
+    steps:
+      - name: Update single nightly failure tracker Issue
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+
+          const marker = '<!-- gomate-nightly-tracker -->';
+          const title = '[Nightly CI] Full verification failed';
+          const repo = process.env.REPO;
+          const ciResult = process.env.CI_RESULT;
+          const iosSmokeResult = process.env.IOS_SMOKE_RESULT;
+          const dryRun = process.env.DRY_RUN === 'true';
+          const eventName = process.env.EVENT_NAME;
+          const runUrl = process.env.RUN_URL;
+          const sha = process.env.COMMIT_SHA;
+          const shortSha = sha.slice(0, 7);
+          const timestamp = new Date().toISOString();
+          const summaryPath = process.env.STEP_SUMMARY;
+          const allOk = ciResult === 'success' && iosSmokeResult === 'success';
+
+          function ghApi(endpoint, method = 'GET', payload = undefined) {
+            const args = ['api', '--method', method, endpoint];
+            const opts = { encoding: 'utf8' };
+            if (payload !== undefined) {
+              args.push('--input', '-');
+              opts.input = JSON.stringify(payload);
+            }
+            const out = execFileSync('gh', args, opts);
+            return out ? JSON.parse(out) : null;
+          }
+
+          function writeSummary(lines) {
+            const text = `${lines.join('\n')}\n`;
+            console.log(text);
+            if (summaryPath) {
+              fs.appendFileSync(summaryPath, text, 'utf8');
+            }
+          }
+
+          // Strongly consistent lookup (avoids GitHub search index lag).
+          const openIssues = ghApi(`repos/${repo}/issues?state=open&per_page=100`);
+          const tracker = openIssues.find(
+            (issue) =>
+              !issue.pull_request &&
+              typeof issue.body === 'string' &&
+              issue.body.includes(marker),
+          );
+
+          if (!allOk) {
+            const failedJobs = [];
+            if (ciResult !== 'success') failedJobs.push(`ci=${ciResult}`);
+            if (iosSmokeResult !== 'success') failedJobs.push(`ios-smoke=${iosSmokeResult}`);
+
+            const body = [
+              marker,
+              'Nightly full verification failed.',
+              '',
+              `- **Full CI**: \`${ciResult}\``,
+              `- **iOS smoke**: \`${iosSmokeResult}\``,
+              `- **Commit**: \`${shortSha}\` (\`${sha}\`)`,
+              `- **Trigger**: \`${eventName}\``,
+              `- **Run**: ${runUrl}`,
+              `- **Updated**: \`${timestamp}\``,
+              '',
+              'This tracker Issue is updated automatically by `.github/workflows/nightly.yml` and will be closed once a subsequent nightly run passes.',
+            ].join('\n');
+
+            if (dryRun) {
+              const action = tracker
+                ? `Would update open tracker Issue #${tracker.number} and comment failure details (${failedJobs.join(', ')}).`
+                : `Would create new tracker Issue "${title}" (${failedJobs.join(', ')}).`;
+              writeSummary([
+                '### Nightly CI Report (dry_run)',
+                '',
+                `- **Full CI**: \`${ciResult}\``,
+                `- **iOS smoke**: \`${iosSmokeResult}\``,
+                `- **Commit**: \`${shortSha}\``,
+                `- **Run**: ${runUrl}`,
+                `- **Planned action**: ${action}`,
+              ]);
+              process.exit(0);
+            }
+
+            if (tracker) {
+              ghApi(`repos/${repo}/issues/${tracker.number}`, 'PATCH', { body });
+              ghApi(`repos/${repo}/issues/${tracker.number}/comments`, 'POST', {
+                body: `Nightly CI failed again (${failedJobs.join(', ')}) at \`${shortSha}\` via \`${eventName}\`.\n\nRun: ${runUrl}`,
+              });
+              writeSummary([
+                '### Nightly CI Report',
+                '',
+                `- **Full CI**: \`${ciResult}\``,
+                `- **iOS smoke**: \`${iosSmokeResult}\``,
+                `- **Action**: Updated tracker Issue #${tracker.number} and added failure comment.`,
+                `- **Issue**: ${tracker.html_url}`,
+              ]);
+            } else {
+              const created = ghApi(`repos/${repo}/issues`, 'POST', { title, body });
+              writeSummary([
+                '### Nightly CI Report',
+                '',
+                `- **Full CI**: \`${ciResult}\``,
+                `- **iOS smoke**: \`${iosSmokeResult}\``,
+                `- **Action**: Created tracker Issue #${created.number}.`,
+                `- **Issue**: ${created.html_url}`,
+              ]);
+            }
+            process.exit(0);
+          }
+
+          if (tracker) {
+            if (dryRun) {
+              writeSummary([
+                '### Nightly CI Report (dry_run)',
+                '',
+                `- **Full CI**: \`${ciResult}\``,
+                `- **iOS smoke**: \`${iosSmokeResult}\``,
+                `- **Commit**: \`${shortSha}\``,
+                `- **Run**: ${runUrl}`,
+                `- **Planned action**: Would comment recovery and close tracker Issue #${tracker.number}.`,
+              ]);
+              process.exit(0);
+            }
+
+            ghApi(`repos/${repo}/issues/${tracker.number}/comments`, 'POST', {
+              body: `Nightly CI recovered (\`ci=success\`, \`ios-smoke=success\`) at \`${shortSha}\` via \`${eventName}\`.\n\nRun: ${runUrl}\n\nClosing this tracker Issue automatically.`,
+            });
+            ghApi(`repos/${repo}/issues/${tracker.number}`, 'PATCH', {
+              state: 'closed',
+              state_reason: 'completed',
+            });
+            writeSummary([
+              '### Nightly CI Report',
+              '',
+              `- **Full CI**: \`${ciResult}\``,
+              `- **iOS smoke**: \`${iosSmokeResult}\``,
+              `- **Action**: Commented recovery and closed tracker Issue #${tracker.number}.`,
+              `- **Issue**: ${tracker.html_url}`,
+            ]);
+          } else {
+            writeSummary([
+              '### Nightly CI Report',
+              '',
+              `- **Full CI**: \`${ciResult}\``,
+              `- **iOS smoke**: \`${iosSmokeResult}\``,
+              `- **Commit**: \`${shortSha}\``,
+              `- **Run**: ${runUrl}`,
+              '- **Action**: No open tracker Issue; nothing to update.',
+            ]);
+          }
+          EOF

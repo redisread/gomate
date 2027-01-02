@@ -4,31 +4,28 @@ on:
   workflow_call:
     inputs:
       native:
-        description: Run the macOS native job for non-PR callers
+        description: Run the native jobs (Ubuntu mobile + macOS Keychain) for callers
         required: false
         type: boolean
         default: true
-  pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  # Markdown-only changes skip the mobile native job below. Native Rust checks
-  # are further split so pure TypeScript bridge changes keep the host coverage
-  # without repeating cargo fmt/test. Unknown or unavailable file lists run both
-  # conservatively.
+  # Reusable full CI workflow (called by release.yml, release-app.yml, and
+  # nightly.yml). Non-deploy pull-request triggers have been removed; changes
+  # are verified locally with scripts/verify.sh before opening a PR.
   changes:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       native: ${{ steps.filter.outputs.native }}
       native_rust: ${{ steps.filter.outputs.native_rust }}
@@ -38,38 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Decide whether CI metadata checks are needed
-        id: metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" != pull_request ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')" || {
-            echo 'Unable to inspect changed files; running CI metadata checks.' >&2
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-          if [ -z "$files" ]; then
-            echo 'Changed-file list is empty; running CI metadata checks.' >&2
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          run=false
-          while IFS= read -r file; do
-            case "$file" in
-              .github/*|.nsh_version) run=true; break ;;
-            esac
-          done <<< "$files"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-
       - name: Lint GitHub workflows
-        if: steps.metadata.outputs.run == 'true'
         run: |
           archive="$RUNNER_TEMP/actionlint.tar.gz"
           curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
@@ -78,7 +44,6 @@ jobs:
           # v1.7.12 predates GitHub's queue: max. Keep every other syntax check.
           "$RUNNER_TEMP/actionlint" -ignore 'unexpected key "queue" for "concurrency" section' -shellcheck= -pyflakes=
       - name: Run zizmor GitHub Actions security analysis
-        if: steps.metadata.outputs.run == 'true'
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           inputs: .github
@@ -89,7 +54,6 @@ jobs:
           min-confidence: medium
 
       - name: Install age for backup tests
-        if: steps.metadata.outputs.run == 'true'
         shell: bash
         run: |
           file="$RUNNER_TEMP/age.tar.gz"
@@ -98,47 +62,25 @@ jobs:
           tar xzf "$file" -C "$RUNNER_TEMP" age/age age/age-keygen
           echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
       - name: Test CI scripts
-        if: steps.metadata.outputs.run == 'true'
         run: |
           node --test .github/scripts/*.test.mjs
           bash .github/scripts/backup.test.sh
           bash .github/scripts/native-needed.test.sh
 
-      - name: Decide whether the native job is needed
+      - name: Decide whether the native jobs are needed
         id: filter
         env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
           NATIVE_INPUT: ${{ inputs.native }}
         run: |
-          if [ "$EVENT_NAME" != pull_request ]; then
-            if [ "${NATIVE_INPUT:-true}" = false ]; then
-              echo 'native=false' >> "$GITHUB_OUTPUT"
-              echo 'native_rust=false' >> "$GITHUB_OUTPUT"
-              echo 'native_keychain=false' >> "$GITHUB_OUTPUT"
-            else
-              echo 'native=true' >> "$GITHUB_OUTPUT"
-              echo 'native_rust=true' >> "$GITHUB_OUTPUT"
-              echo 'native_keychain=true' >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
+          if [ "${NATIVE_INPUT:-true}" = false ]; then
+            echo 'native=false' >> "$GITHUB_OUTPUT"
+            echo 'native_rust=false' >> "$GITHUB_OUTPUT"
+            echo 'native_keychain=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'native=true' >> "$GITHUB_OUTPUT"
+            echo 'native_rust=true' >> "$GITHUB_OUTPUT"
+            echo 'native_keychain=true' >> "$GITHUB_OUTPUT"
           fi
-          read -r native native_rust native_keychain < <(bash .github/scripts/native-needed.sh || printf 'true true true\n') || true
-          if [ "$native" != "false" ]; then
-            native=true
-          fi
-          if [ "$native_rust" != "false" ]; then
-            native_rust=true
-          fi
-          if [ "$native_keychain" != "false" ]; then
-            native_keychain=true
-          fi
-          echo "native=$native" >> "$GITHUB_OUTPUT"
-          echo "native_rust=$native_rust" >> "$GITHUB_OUTPUT"
-          echo "native_keychain=$native_keychain" >> "$GITHUB_OUTPUT"
 
   workspace:
     name: workspace
@@ -180,16 +122,8 @@ jobs:
             turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
 
       - name: Typecheck, lint, test, build and knip
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          filters=()
-          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
-            filters+=("--filter=...[${BASE_SHA}]" "--filter=//")
-          fi
           pnpm exec turbo run typecheck lint test build knip \
-            "${filters[@]}" \
             --filter='!@gomate/mobile'
 
       # Formatting is checked for every change, regardless of the affected
