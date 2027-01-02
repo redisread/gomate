@@ -1,5 +1,6 @@
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
+import { GoMateLoader } from "../motion";
 import type { WebSession } from "../app/api";
 import { activityListTime } from "../core/format";
 import type { OutboxAskHostItem, OutboxItem, OutboxMessageItem } from "../local-store";
@@ -157,9 +158,7 @@ export function createMessagesViews(props: MessagesScreenProps) {
         <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.conversationsSection}</Text>
 
         <If when={conversationsLoading() && items.length === 0}>
-          <Text testID="messages-loading" class="text-sm text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
+          <GoMateLoader testID="messages-loading" label="正在同步消息…" compact />
         </If>
         <If when={conversationsError() !== null && items.length === 0}>
           <Text testID="messages-error" class="text-sm text-destructive">

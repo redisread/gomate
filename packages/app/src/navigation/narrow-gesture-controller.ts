@@ -13,6 +13,7 @@ import {
   passesSwipeCommit,
   swipeDragOffset,
 } from "./narrow-gestures";
+import { markGestureNavigation } from "../motion/transition";
 import { routeToPath, type Route } from "./routes";
 import type { TabKey } from "../navigation/tabs";
 
@@ -142,6 +143,7 @@ export function createNarrowGestureController(options: NarrowGestureControllerOp
       return;
     }
     const cur = options.route();
+    markGestureNavigation();
     if (args.kind === "tab" && args.tab !== null) options.pressTab(args.tab);
     else if (args.kind === "back") options.backAction(cur)?.();
     if (swipe.token !== args.token) return;

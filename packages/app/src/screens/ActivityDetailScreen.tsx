@@ -13,6 +13,7 @@ import {
 } from "../core/messages";
 import { displayNickname, memberNickname } from "../profile/people";
 import type { RouteInput } from "../navigation/routes";
+import { DetailSkeleton, InlineLoader } from "../motion";
 import type { ActivityDetail, ActivityMember } from "../core/types";
 import { PlaceCover, UserAvatar, WARM_PRESSABLE, warmFocusRing } from "../appearance/warm-ui";
 
@@ -136,9 +137,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
         </View>
       </If>
       <If when={loading()}>
-        <Text testID="loading" class="text-base text-muted-foreground">
-          加载中…
-        </Text>
+        <DetailSkeleton testID="loading" label="正在打开活动详情…" variant="activity" />
       </If>
 
       <If when={!loading() && loadError() !== null}>
@@ -367,9 +366,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               </If>
             </View>
             <If when={membersLoading() && members().length === 0}>
-              <Text testID="members-loading" class="text-sm text-muted-foreground">
-                加载中…
-              </Text>
+              <InlineLoader testID="members-loading" label="正在加载搭子名单…" />
             </If>
             <If when={membersError() !== null}>
               <Text testID="members-error" class="text-sm text-destructive">
