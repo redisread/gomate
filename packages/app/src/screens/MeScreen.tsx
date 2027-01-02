@@ -108,7 +108,7 @@ export function createMeViews(props: MeScreenProps) {
           class={`${wide ? "absolute inset-x-0 top-0 h-32" : "absolute inset-x-0 top-0 h-28"} bg-(--amber-soft) opacity-70`}
         />
         <View class="relative gap-5">
-          <View class={wide ? "flex-col items-start gap-3" : "flex-row items-center gap-3"}>
+          <View class={wide ? "flex-col gap-3" : "flex-col gap-4"}>
             <View class="flex-row items-center gap-3">
               <UserAvatar
                 userId={profile?.user_id ?? session()?.id ?? null}
