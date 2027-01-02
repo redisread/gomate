@@ -81,9 +81,8 @@ function hasText(app: TestApp, value: string): boolean {
 
 function expectTexts(app: TestApp): void {
   const expected = [
-    "关于 GoMate",
     "GoMate 是一个地点组队平台，把值得去的地方、明确的安排和合拍的同行者放在一起。",
-    "HOW IT WORKS",
+    "如何开始",
     "三步，把周末安排上",
     "发现地点",
     "先看看城里和周边有哪些值得去的地方。",
@@ -91,12 +90,13 @@ function expectTexts(app: TestApp): void {
     "选一场合适的活动加入，也可以自己发起。",
     "和同行者一起出发",
     "把集合安排说清楚，和合拍的人一起出发。",
-    "KEEP IN TOUCH",
+    "联系我们",
     "一起把出发变得更简单",
     "产品反馈、地点纠错或合作建议，欢迎来信。",
     "GoMate 提供地点与约伴工具，不是旅行社或救援服务。出发前请自行核实天气、交通和场地情况。",
     "hi@gomate.live",
-    "© 2026 GoMate 版权所有",
+    "写邮件",
+    "© 2027 GoMate 版权所有",
     "回到顶部",
   ];
   for (const text of expected) {
@@ -117,17 +117,21 @@ test("about page renders all sections in narrow and wide layouts", async () => {
   await narrow.waitFor("id:about-scroll");
   expectTexts(narrow);
   expect(narrow.shows("id:about-back-home")).toBe(true);
+  expect(narrow.shows("id:about-nav-title")).toBe(true);
+  expect(narrow.shows("id:about-brand-home")).toBe(false);
   expect(narrow.shows("id:about-login")).toBe(true);
   expect(narrow.shows("id:about-register")).toBe(false);
   expect(narrow.shows("id:about-topbar-tag")).toBe(false);
   expect(narrow.shows("id:about-email")).toBe(true);
+  expect(narrow.shows("id:about-email-mailto")).toBe(true);
   expect(narrow.shows("id:about-back-to-top")).toBe(true);
   const narrowH1 = narrow.accessibility("id:about-hero-title");
   expect(narrowH1?.level).toBe(1);
   expect(narrowH1?.name ?? "").toContain("让想去的地方，");
   expect(narrowH1?.name ?? "").toContain("变成一起出发。");
-  expect(narrow.layout("id:about-hero-title")?.height).toBe(84);
-  expect(narrow.layout("id:about-topbar")?.height).toBe(64);
+  expect(narrow.layout("id:about-hero-title")?.height).toBe(76);
+  expect(narrow.layout("id:about-topbar")?.height).toBe(57);
+  expect(narrow.layout("id:about-email")?.height).toBe(48);
 
   const nStep1 = narrow.layout("id:about-step-1");
   const nStep2 = narrow.layout("id:about-step-2");
@@ -197,6 +201,12 @@ test("about page tokens follow the warm dark mode", async () => {
   expect(colorMatches(app.viewStyle("id:about-contact")?.borderColors?.[0], dark.amberBorder)).toBe(
     true,
   );
+  expect(
+    colorMatches(
+      app.spanStyle("id:about-footer-copy >> text:© 2027 GoMate 版权所有").color,
+      dark.muted,
+    ),
+  ).toBe(true);
 });
 
 test("about email button opens a mailto link", async () => {
