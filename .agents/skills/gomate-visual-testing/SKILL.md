@@ -19,7 +19,16 @@ description: GoMate 跨端视觉测试闭环：从设计范围、headless 结构
 - **受控 UI 路径**：凡改动 `packages/app/src/{screens,motion,guest-home,appearance,poster}` 或其他 Web/原生 UI、样式、布局、动效、主题、Safe Area、TabBar、Sheet、交互状态文件的 PR，均触发本硬门禁。
 - **必需截图证据**：提审前必须完成真实 Chrome **浅色 + 深色**截图（受影响时包含手机视口；涉及既有界面改动时附**改前/改后对比图**），并内联可直接渲染的 GitHub 原生附件图片：`![...](https://github.com/user-attachments/assets/...)`。
 - **禁止行为**：只写 `/tmp/...`、本机路径、文件名或“已截图”文字均无效；**未挂图禁止分配审查，审查方发现缺图直接退回，禁止批准/合并**。不得把临时 PNG 提交到仓库，不得使用浏览器自动化上传，不得使用 Gist 或其他第三方图床。
-- **上传方式**：人类可在 GitHub PR 编辑框使用 **Attach files**；Agent/CLI 创建 PR 仍走 Stamp，随后要求 `gh >= 2.99.0`，使用 `gh pr edit <N> -R redisread/gomate --body-file <body.md> --attach '/tmp/gomate-visual-shots/before.png#Before' --attach '/tmp/gomate-visual-shots/after.png#After'`，或 `gh pr comment <N> -R redisread/gomate --attach ...`。上传后必须核对 PR 描述/评论中存在 `https://github.com/user-attachments/assets/...` URL。
+- **上传方式与对比排版**：人类可在 GitHub PR 编辑框使用 **Attach files**；Agent/CLI 创建 PR 仍走 Stamp，随后要求 `gh >= 2.99.0`，先用 `gh pr edit <N> -R redisread/gomate --body-file <body.md> --attach '/tmp/gomate-visual-shots/before.png#Before' --attach '/tmp/gomate-visual-shots/after.png#After'`（或 `gh pr comment <N> -R redisread/gomate --attach ...`）上传附件并核对生成 `https://github.com/user-attachments/assets/...` URL，再将改前/改后截图整理为 **Markdown 左右对比表格**（便于人工直接并排审阅）：
+
+```markdown
+| 场景 | 改前（Before） | 改后（After） |
+| --- | --- | --- |
+| 手机 `390×844` 浅色 | ![Before](https://github.com/user-attachments/assets/...) | ![After](https://github.com/user-attachments/assets/...) |
+| 手机 `390×844` 深色 | ![Before](https://github.com/user-attachments/assets/...) | ![After](https://github.com/user-attachments/assets/...) |
+| 桌面 `1280×800` 浅色 | ![Before](https://github.com/user-attachments/assets/...) | ![After](https://github.com/user-attachments/assets/...) |
+| 桌面 `1280×800` 深色 | ![Before](https://github.com/user-attachments/assets/...) | ![After](https://github.com/user-attachments/assets/...) |
+```
 - 若缺少模拟器、设备或其他环境，只能在“尚未验证”中明确说明；已执行的截图仍必须上传并内联，不能用本地路径替代。
 
 ## 1. 先判定测试层
