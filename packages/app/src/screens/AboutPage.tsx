@@ -6,6 +6,7 @@
 import {
   host,
   platform,
+  safeArea,
   signal,
   openUrl,
   reduceMotion,
@@ -300,13 +301,80 @@ const STEP_BODIES = [
 
 const ABOUT_EMAIL = "hi@gomate.live";
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  const nav = (
+    globalThis as { navigator?: { clipboard?: { writeText?: (v: string) => Promise<void> } } }
+  ).navigator;
+  if (typeof nav?.clipboard?.writeText === "function") {
+    try {
+      await nav.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below.
+    }
+  }
+  const doc = (
+    globalThis as {
+      document?: {
+        createElement?: (tag: string) => {
+          value: string;
+          style: Record<string, string>;
+          setAttribute: (k: string, v: string) => void;
+          select: () => void;
+        };
+        body?: { appendChild: (el: unknown) => void; removeChild: (el: unknown) => void };
+        execCommand?: (cmd: string) => boolean;
+      };
+    }
+  ).document;
+  if (
+    typeof doc?.createElement === "function" &&
+    doc.body &&
+    typeof doc.execCommand === "function"
+  ) {
+    const input = doc.createElement("textarea");
+    input.value = text;
+    input.setAttribute("readonly", "true");
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    doc.body.appendChild(input);
+    try {
+      input.select();
+      return doc.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      doc.body.removeChild(input);
+    }
+  }
+  return false;
+}
+
 export function AboutPage(props: AboutPageProps) {
   const C = (): GuestColorPalette => props.colors?.() ?? GUEST_COLORS;
   const wide = (): boolean => !props.narrow();
+  const topInset = (): number => (wide() ? 0 : Math.max(0, safeArea().top));
+  const bottomInset = (): number => (wide() ? 0 : Math.max(0, safeArea().bottom));
+  const copied = signal(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let scrollRef: ScrollRef | null = null;
 
   function scrollToTop(): void {
     scrollRef?.scrollTo({ y: 0, animated: !reduceMotion() });
+  }
+
+  async function handleCopyEmail(): Promise<void> {
+    const ok = await copyTextToClipboard(ABOUT_EMAIL);
+    if (!ok) {
+      void openUrl(`mailto:${ABOUT_EMAIL}`);
+      return;
+    }
+    copied.set(true);
+    if (copyTimer !== null) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copied.set(false);
+      copyTimer = null;
+    }, 2000);
   }
 
   function containerStyle(): ViewStyle {
@@ -323,6 +391,89 @@ export function AboutPage(props: AboutPageProps) {
 
   function topbar() {
     const isWide = wide();
+    if (!isWide) {
+      return (
+        <View
+          testID="about-topbar"
+          style={{
+            width: "100%",
+            paddingTop: topInset(),
+            backgroundColor: C().bg,
+            borderBottomWidth: 1,
+            borderBottomColor: C().line,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              height: 56,
+              paddingHorizontal: 10,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <View
+              testID="about-back-home"
+              role="button"
+              accessibilityLabel="返回"
+              onPress={props.onBackHome}
+              style={{
+                ...PRESSABLE,
+                minWidth: 68,
+                height: 44,
+                paddingHorizontal: 10,
+                borderRadius: 999,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+              }}
+              activeStyle={{ opacity: 0.72, backgroundColor: C().amberSoft }}
+              focusVisibleStyle={FOCUS_RING()}
+            >
+              <AboutIcon name="left" size={16} color={C().ink2} />
+              <Text style={{ fontSize: 14.5, fontWeight: 700, color: C().ink2 }}>返回</Text>
+            </View>
+            <Text
+              testID="about-nav-title"
+              style={{
+                fontSize: 16.5,
+                fontWeight: 800,
+                letterSpacing: -0.2,
+                color: C().ink,
+              }}
+            >
+              关于 GoMate
+            </Text>
+            <If when={props.signedIn?.() !== true}>
+              <View
+                testID="about-login"
+                role="button"
+                onPress={props.onLogin}
+                style={{
+                  ...PRESSABLE,
+                  minWidth: 64,
+                  height: 36,
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  backgroundColor: C().amber,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxShadow: SHADOW_PRIMARY,
+                }}
+                activeStyle={ACTIVE_PRIMARY()}
+                focusVisibleStyle={FOCUS_RING()}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: 700, color: C().amberText }}>登录</Text>
+              </View>
+            </If>
+            <If when={props.signedIn?.() === true}>
+              <View style={{ width: 68, height: 44 }} />
+            </If>
+          </View>
+        </View>
+      );
+    }
     return (
       <View
         testID="about-topbar"
@@ -332,24 +483,13 @@ export function AboutPage(props: AboutPageProps) {
         }}
       >
         <View
-          style={
-            isWide
-              ? {
-                  ...containerStyle(),
-                  height: 78,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }
-              : {
-                  width: "100%",
-                  height: 64,
-                  paddingHorizontal: 16,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }
-          }
+          style={{
+            ...containerStyle(),
+            height: 78,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
         >
           <View
             testID="about-brand-home"
@@ -359,16 +499,16 @@ export function AboutPage(props: AboutPageProps) {
               ...PRESSABLE,
               flexDirection: "row",
               alignItems: "center",
-              gap: isWide ? 10 : 8,
+              gap: 10,
               borderRadius: 999,
             }}
             activeStyle={{ opacity: 0.72 }}
             focusVisibleStyle={FOCUS_RING()}
           >
-            <BrandMark size={isWide ? 38 : 32} />
+            <BrandMark size={38} />
             <Text
               style={{
-                fontSize: isWide ? 26 : 21,
+                fontSize: 26,
                 fontWeight: 800,
                 letterSpacing: -0.4,
                 color: C().ink,
@@ -376,24 +516,22 @@ export function AboutPage(props: AboutPageProps) {
             >
               GoMate
             </Text>
-            <If when={isWide}>
-              <View
-                testID="about-topbar-tag"
-                style={{
-                  marginLeft: 6,
-                  height: 28,
-                  paddingHorizontal: 12,
-                  borderRadius: 999,
-                  backgroundColor: C().amberSoft,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>关于我们</Text>
-              </View>
-            </If>
+            <View
+              testID="about-topbar-tag"
+              style={{
+                marginLeft: 6,
+                height: 28,
+                paddingHorizontal: 12,
+                borderRadius: 999,
+                backgroundColor: C().amberSoft,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>关于我们</Text>
+            </View>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: isWide ? 10 : 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View
               testID="about-back-home"
               role="button"
@@ -401,7 +539,7 @@ export function AboutPage(props: AboutPageProps) {
               style={{
                 ...PRESSABLE,
                 height: 44,
-                paddingHorizontal: isWide ? 14 : 10,
+                paddingHorizontal: 14,
                 borderRadius: 999,
                 flexDirection: "row",
                 alignItems: "center",
@@ -411,40 +549,36 @@ export function AboutPage(props: AboutPageProps) {
               activeStyle={{ opacity: 0.75 }}
               focusVisibleStyle={FOCUS_RING()}
             >
-              <AboutIcon name="left" size={isWide ? 16 : 15} color={C().ink2} />
-              <Text style={{ fontSize: isWide ? 15 : 14, fontWeight: 700, color: C().ink2 }}>
-                {isWide ? "返回首页" : "返回"}
-              </Text>
+              <AboutIcon name="left" size={16} color={C().ink2} />
+              <Text style={{ fontSize: 15, fontWeight: 700, color: C().ink2 }}>返回首页</Text>
             </View>
             <If when={props.signedIn?.() !== true}>
-              <If when={isWide}>
-                <View
-                  testID="about-login"
-                  role="button"
-                  onPress={props.onLogin}
-                  style={{
-                    ...PRESSABLE,
-                    height: 44,
-                    paddingHorizontal: 10,
-                    borderRadius: 999,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                  hoverStyle={{ backgroundColor: C().amberSoft }}
-                  activeStyle={{ opacity: 0.75 }}
-                  focusVisibleStyle={FOCUS_RING()}
-                >
-                  <Text style={{ fontSize: 15, fontWeight: 700, color: C().ink }}>登录</Text>
-                </View>
-              </If>
               <View
-                testID={isWide ? "about-register" : "about-login"}
+                testID="about-login"
                 role="button"
-                onPress={isWide ? props.onRegister : props.onLogin}
+                onPress={props.onLogin}
                 style={{
                   ...PRESSABLE,
-                  height: isWide ? 44 : 40,
-                  paddingHorizontal: isWide ? 22 : 16,
+                  height: 44,
+                  paddingHorizontal: 10,
+                  borderRadius: 999,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                hoverStyle={{ backgroundColor: C().amberSoft }}
+                activeStyle={{ opacity: 0.75 }}
+                focusVisibleStyle={FOCUS_RING()}
+              >
+                <Text style={{ fontSize: 15, fontWeight: 700, color: C().ink }}>登录</Text>
+              </View>
+              <View
+                testID="about-register"
+                role="button"
+                onPress={props.onRegister}
+                style={{
+                  ...PRESSABLE,
+                  height: 44,
+                  paddingHorizontal: 22,
                   borderRadius: 999,
                   backgroundColor: C().amber,
                   alignItems: "center",
@@ -457,12 +591,12 @@ export function AboutPage(props: AboutPageProps) {
               >
                 <Text
                   style={{
-                    fontSize: isWide ? 15 : 14,
+                    fontSize: 15,
                     fontWeight: 700,
                     color: C().amberText,
                   }}
                 >
-                  {isWide ? "注册" : "登录"}
+                  注册
                 </Text>
               </View>
             </If>
@@ -570,6 +704,67 @@ export function AboutPage(props: AboutPageProps) {
   }
 
   function stepCard(index: number) {
+    const isWide = wide();
+    if (!isWide) {
+      return (
+        <View
+          testID={`about-step-${index + 1}`}
+          style={{
+            backgroundColor: C().card,
+            borderWidth: 1,
+            borderColor: C().line,
+            borderRadius: 18,
+            paddingVertical: 14,
+            paddingHorizontal: 16,
+            boxShadow: SHADOW_CARD,
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: 12,
+          }}
+        >
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 999,
+              backgroundColor: C().amberSoft,
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              marginTop: 2,
+            }}
+          >
+            <Text style={{ fontSize: 14.5, fontWeight: 800, color: C().amberInk }}>
+              {String(index + 1)}
+            </Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              role="header"
+              accessibilityLevel={3}
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                letterSpacing: -0.2,
+                color: C().ink,
+              }}
+            >
+              {STEP_TITLES[index] ?? ""}
+            </Text>
+            <Text
+              style={{
+                marginTop: 4,
+                fontSize: 13.5,
+                lineHeight: 21,
+                color: C().ink2,
+              }}
+            >
+              {STEP_BODIES[index] ?? ""}
+            </Text>
+          </View>
+        </View>
+      );
+    }
     return (
       <View testID={`about-step-${index + 1}`} style={cardStyle()}>
         <View
@@ -595,11 +790,11 @@ export function AboutPage(props: AboutPageProps) {
   function hero() {
     const isWide = wide();
     return (
-      <View style={{ paddingTop: isWide ? 52 : 28, paddingBottom: isWide ? 12 : 6 }}>
+      <View style={{ paddingTop: isWide ? 52 : 22, paddingBottom: isWide ? 12 : 4 }}>
         <View
           style={{
             height: 32,
-            paddingHorizontal: 14,
+            paddingHorizontal: 12,
             borderRadius: 999,
             backgroundColor: C().amberSoft,
             alignSelf: "flex-start",
@@ -608,15 +803,8 @@ export function AboutPage(props: AboutPageProps) {
             gap: 8,
           }}
         >
-          <View
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              backgroundColor: C().amberDeep,
-            }}
-          />
-          <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>关于 GoMate</Text>
+          <BrandMark size={18} />
+          <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>地点组队平台</Text>
         </View>
         <Text
           testID="about-hero-title"
@@ -624,10 +812,10 @@ export function AboutPage(props: AboutPageProps) {
           accessibilityLevel={1}
           style={{
             marginTop: isWide ? 20 : 14,
-            fontSize: isWide ? 56 : 34,
-            lineHeight: isWide ? 68 : 42,
+            fontSize: isWide ? 56 : 30,
+            lineHeight: isWide ? 68 : 38,
             fontWeight: 800,
-            letterSpacing: isWide ? -1.2 : -0.6,
+            letterSpacing: isWide ? -1.2 : -0.5,
             color: C().ink,
           }}
         >
@@ -636,9 +824,9 @@ export function AboutPage(props: AboutPageProps) {
         </Text>
         <Text
           style={{
-            marginTop: isWide ? 22 : 14,
-            fontSize: isWide ? 18 : 15,
-            lineHeight: isWide ? 32 : 27,
+            marginTop: isWide ? 22 : 12,
+            fontSize: isWide ? 18 : 14.5,
+            lineHeight: isWide ? 32 : 24,
             color: C().ink2,
             maxWidth: isWide ? 640 : undefined,
           }}
@@ -651,8 +839,8 @@ export function AboutPage(props: AboutPageProps) {
 
   function howItWorks() {
     return (
-      <View style={{ marginTop: wide() ? 64 : 44 }}>
-        {sectionHead("HOW IT WORKS", "三步，把周末安排上")}
+      <View style={{ marginTop: wide() ? 64 : 30 }}>
+        {sectionHead("如何开始", "三步，把周末安排上")}
         <View style={gridStyle()}>
           {stepCard(0)}
           {stepCard(1)}
@@ -665,21 +853,21 @@ export function AboutPage(props: AboutPageProps) {
   function keepInTouch() {
     const isWide = wide();
     return (
-      <View style={{ marginTop: isWide ? 56 : 40 }}>
+      <View style={{ marginTop: isWide ? 56 : 28 }}>
         <View
           testID="about-contact"
           style={{
             backgroundColor: C().amberSoft,
             borderWidth: 1,
             borderColor: C().amberBorder,
-            borderRadius: isWide ? 28 : 22,
-            paddingTop: isWide ? 38 : 24,
-            paddingHorizontal: isWide ? 40 : 20,
-            paddingBottom: isWide ? 40 : 22,
+            borderRadius: isWide ? 28 : 20,
+            paddingTop: isWide ? 38 : 20,
+            paddingHorizontal: isWide ? 40 : 18,
+            paddingBottom: isWide ? 40 : 18,
             flexDirection: isWide ? "row" : "column",
             alignItems: isWide ? "center" : "stretch",
             justifyContent: "space-between",
-            gap: isWide ? 32 : 0,
+            gap: isWide ? 32 : 14,
           }}
         >
           <View style={{ flex: isWide ? 1 : undefined, minWidth: 0 }}>
@@ -687,20 +875,20 @@ export function AboutPage(props: AboutPageProps) {
               style={{
                 fontSize: 13,
                 fontWeight: 800,
-                letterSpacing: 1.2,
+                letterSpacing: 0.4,
                 color: C().amberInk,
               }}
             >
-              KEEP IN TOUCH
+              联系我们
             </Text>
             <Text
               role="header"
               accessibilityLevel={2}
               style={{
-                marginTop: 8,
-                fontSize: isWide ? 28 : 22,
+                marginTop: 6,
+                fontSize: isWide ? 28 : 20,
                 fontWeight: 800,
-                letterSpacing: -0.5,
+                letterSpacing: -0.4,
                 color: C().ink,
               }}
             >
@@ -708,9 +896,9 @@ export function AboutPage(props: AboutPageProps) {
             </Text>
             <Text
               style={{
-                marginTop: 10,
+                marginTop: 8,
                 fontSize: isWide ? 15.5 : 14,
-                lineHeight: isWide ? 27 : 24.5,
+                lineHeight: isWide ? 27 : 23,
                 color: C().ink2,
                 maxWidth: isWide ? 600 : undefined,
               }}
@@ -719,9 +907,9 @@ export function AboutPage(props: AboutPageProps) {
             </Text>
             <Text
               style={{
-                marginTop: 8,
-                fontSize: isWide ? 13.5 : 13,
-                lineHeight: isWide ? 22 : 21,
+                marginTop: 6,
+                fontSize: isWide ? 13.5 : 12.5,
+                lineHeight: isWide ? 22 : 20,
                 color: C().muted,
                 maxWidth: isWide ? 600 : undefined,
               }}
@@ -731,39 +919,72 @@ export function AboutPage(props: AboutPageProps) {
             </Text>
           </View>
           <View
-            testID="about-email"
-            role="button"
-            onPress={() => {
-              void openUrl(`mailto:${ABOUT_EMAIL}`);
-            }}
             style={{
-              ...PRESSABLE,
-              marginTop: isWide ? 0 : 18,
-              alignSelf: isWide ? "center" : "flex-start",
-              height: isWide ? 52 : 46,
-              paddingHorizontal: 24,
-              borderRadius: 999,
-              backgroundColor: C().amber,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
+              flexDirection: isWide ? "row" : "column",
+              alignItems: isWide ? "center" : "stretch",
+              gap: 10,
               flexShrink: 0,
-              boxShadow: SHADOW_PRIMARY,
             }}
-            hoverStyle={HOVER_PRIMARY()}
-            activeStyle={ACTIVE_PRIMARY()}
-            focusVisibleStyle={FOCUS_RING()}
           >
-            <AboutIcon name="mail" size={isWide ? 18 : 17} color={C().amberText} />
-            <Text
-              style={{
-                fontSize: isWide ? 16 : 15,
-                fontWeight: 700,
-                color: C().amberText,
+            <View
+              testID="about-email"
+              role="button"
+              accessibilityLabel={`复制邮箱 ${ABOUT_EMAIL}`}
+              onPress={() => {
+                void handleCopyEmail();
               }}
+              style={{
+                ...PRESSABLE,
+                height: isWide ? 52 : 48,
+                paddingHorizontal: 22,
+                borderRadius: 999,
+                backgroundColor: C().amber,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                boxShadow: SHADOW_PRIMARY,
+              }}
+              hoverStyle={HOVER_PRIMARY()}
+              activeStyle={ACTIVE_PRIMARY()}
+              focusVisibleStyle={FOCUS_RING()}
             >
-              {ABOUT_EMAIL}
-            </Text>
+              <AboutIcon name="mail" size={isWide ? 18 : 17} color={C().amberText} />
+              <Text
+                style={{
+                  fontSize: isWide ? 15.5 : 15,
+                  fontWeight: 700,
+                  color: C().amberText,
+                }}
+              >
+                {copied() ? "已复制邮箱 ✓" : ABOUT_EMAIL}
+              </Text>
+            </View>
+            <View
+              testID="about-email-mailto"
+              role="button"
+              accessibilityLabel={`写邮件给 ${ABOUT_EMAIL}`}
+              onPress={() => {
+                void openUrl(`mailto:${ABOUT_EMAIL}`);
+              }}
+              style={{
+                ...PRESSABLE,
+                height: isWide ? 52 : 44,
+                paddingHorizontal: 18,
+                borderRadius: 999,
+                backgroundColor: C().card,
+                borderWidth: 1,
+                borderColor: C().amberBorder,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              hoverStyle={{ opacity: 0.9 }}
+              activeStyle={{ opacity: 0.72 }}
+              focusVisibleStyle={FOCUS_RING()}
+            >
+              <Text style={{ fontSize: 14, fontWeight: 700, color: C().amberInk }}>写邮件</Text>
+            </View>
           </View>
         </View>
       </View>
@@ -786,27 +1007,40 @@ export function AboutPage(props: AboutPageProps) {
     return (
       <View
         style={{
-          marginTop: isWide ? 56 : 44,
-          paddingTop: isWide ? 20 : 18,
-          paddingBottom: isWide ? 44 : 40,
+          marginTop: isWide ? 56 : 30,
+          paddingTop: isWide ? 20 : 16,
+          paddingBottom: (isWide ? 44 : 28) + bottomInset(),
           borderTopWidth: 1,
           borderTopColor: C().line,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 12,
         }}
       >
-        <View style={{ flexShrink: 1, gap: 4 }}>
+        <View style={{ flexShrink: 1, gap: 6 }}>
           <Text
             testID="about-footer-copy"
             style={{ fontSize: 12.5, color: C().muted, letterSpacing: 0.2 }}
           >
-            © 2026 GoMate 版权所有
+            © 2027 GoMate 版权所有
           </Text>
           <If when={buildLabel() !== ""}>
-            <Text testID="about-web-version" style={{ color: C().muted, fontSize: 12 }}>
-              {buildLabel()}
-            </Text>
+            <View
+              style={{
+                alignSelf: "flex-start",
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+                borderRadius: 999,
+                backgroundColor: C().card,
+                borderWidth: 1,
+                borderColor: C().line,
+              }}
+            >
+              <Text testID="about-web-version" style={{ color: C().muted, fontSize: 11.5 }}>
+                {buildLabel()}
+              </Text>
+            </View>
           </If>
         </View>
         <View
@@ -816,13 +1050,16 @@ export function AboutPage(props: AboutPageProps) {
           style={{
             ...PRESSABLE,
             minHeight: 44,
-            paddingHorizontal: 4,
-            marginRight: -4,
+            paddingHorizontal: 14,
             borderRadius: 999,
+            backgroundColor: C().card,
+            borderWidth: 1,
+            borderColor: C().line,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            gap: 4,
+            gap: 5,
+            flexShrink: 0,
           }}
           hoverStyle={{ backgroundColor: C().amberSoft }}
           activeStyle={{ opacity: 0.72 }}
@@ -833,7 +1070,6 @@ export function AboutPage(props: AboutPageProps) {
               fontSize: 13,
               fontWeight: 700,
               color: C().amberInk,
-              textDecorationLine: "underline",
             }}
           >
             回到顶部
