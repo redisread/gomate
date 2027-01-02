@@ -445,6 +445,8 @@ export function renderAppView(options: AppViewOptions) {
     accountInitial,
     cityName,
     avatarDefaultUrl: (seed) => defaultAvatarUrl(apiOrigin(), seed),
+    appearanceMode: () => appearance.store.appearancePref().mode,
+    onSelectAppearanceMode: appearance.store.setModePreference,
     navigate: navigation.navigate,
     onOpenProfileEdit: me.openProfileEdit,
     onOpenCityDialog: me.openCityDialog,

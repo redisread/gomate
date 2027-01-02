@@ -3,6 +3,7 @@ import { Scroll, Text, View } from "nsh";
 import { accountAvatarUrl } from "../profile/avatar";
 import type { WebSession } from "../app/api";
 import { ME_COPY } from "../core/messages";
+import type { AppearanceMode } from "../appearance/appearance";
 import type { RouteInput } from "../navigation/routes";
 import type { MeStore } from "../stores";
 import { UserAvatar } from "../appearance/warm-ui";
@@ -17,6 +18,8 @@ export interface MeScreenProps {
   accountInitial: Accessor<string>;
   cityName: Accessor<string>;
   avatarDefaultUrl: (seed: string) => string;
+  appearanceMode?: Accessor<AppearanceMode>;
+  onSelectAppearanceMode?: (mode: AppearanceMode) => void;
   navigate: (input: RouteInput) => void;
   onOpenProfileEdit: () => void;
   onOpenCityDialog: () => void;
@@ -51,6 +54,8 @@ export function createMeViews(props: MeScreenProps) {
   const accountNickname = () => props.accountNickname();
   const accountInitial = () => props.accountInitial();
   const cityName = () => props.cityName();
+  const appearanceMode = props.appearanceMode;
+  const selectAppearanceMode = props.onSelectAppearanceMode;
   const profileAvatarPreview = () => store.avatarPreview(props.avatarDefaultUrl);
   const profileAvatarResetVisible = () => store.avatarResetVisible();
   const profileSaveDisabled = () => store.saveDisabled();
@@ -83,92 +88,75 @@ export function createMeViews(props: MeScreenProps) {
         onPress={() => {
           if (!editDisabled) openProfileEdit();
         }}
-        class={
-          wide
-            ? "min-h-[46px] w-full flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2.5 active:bg-(--amber-soft)"
-            : "min-h-11 flex-none flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3.5 py-2 active:bg-(--amber-soft)"
-        }
+        class="min-h-11 flex-none flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3.5 py-2 active:bg-(--amber-soft)"
       >
         <PencilIcon />
-        <Text
-          class={
-            wide
-              ? "text-[15px] font-semibold text-(--ink-2)"
-              : "text-sm font-semibold text-(--ink-2)"
-          }
-        >
-          {ME_COPY.editEntry}
-        </Text>
+        <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.editEntry}</Text>
       </View>
     );
-    if (wide) {
-      return (
-        <View
-          testID="me-identity-card"
-          class="gap-3.5 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-5 shadow-lift"
-          style={{ position: "relative" }}
-        >
-          <View class="items-start gap-3">
-            <UserAvatar
-              userId={profile?.user_id ?? session()?.id ?? null}
-              avatarUrl={accountAvatarUrl(profile, session()?.image)}
-              name={name}
-              initial={accountInitial()}
-              sizeClass="h-[72px] w-[72px]"
-              textClass="text-2xl font-bold text-primary-foreground"
-              tone="self"
-            />
-            <View class="min-w-0 gap-1">
-              <Text
-                testID="me-nickname"
-                role="header"
-                accessibilityLevel={1}
-                class="text-[22px] font-extrabold leading-tight tracking-tight text-foreground"
-              >
-                {name}
-              </Text>
-              <Text class="text-sm font-medium text-(--ink-2)">{cityName()}</Text>
-            </View>
-          </View>
-          <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
-            {bio}
-          </Text>
-          {editButton}
-        </View>
-      );
-    }
     return (
       <View
         testID="me-identity-card"
-        class="gap-3 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
+        class={
+          wide
+            ? "overflow-hidden rounded-(--radius-panel) border border-(--amber-border) bg-transparent p-6"
+            : "overflow-hidden rounded-(--radius-card) border border-(--amber-border) bg-transparent p-4"
+        }
         style={{ position: "relative" }}
       >
-        <View class="flex-row items-center gap-3">
-          <UserAvatar
-            userId={profile?.user_id ?? session()?.id ?? null}
-            avatarUrl={accountAvatarUrl(profile, session()?.image)}
-            name={name}
-            initial={accountInitial()}
-            sizeClass="h-14 w-14"
-            textClass="text-xl font-bold text-primary-foreground"
-            tone="self"
-          />
-          <View class="min-w-0 flex-1 gap-1">
-            <Text
-              testID="me-nickname"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold leading-tight tracking-tight text-foreground"
+        <View
+          class={`${wide ? "absolute inset-x-0 top-0 h-32" : "absolute inset-x-0 top-0 h-28"} bg-(--amber-soft) opacity-70`}
+        />
+        <View class="relative gap-5">
+          <View class={wide ? "flex-col gap-3" : "flex-col gap-4"}>
+            <View class="flex-row items-center gap-3">
+              <UserAvatar
+                userId={profile?.user_id ?? session()?.id ?? null}
+                avatarUrl={accountAvatarUrl(profile, session()?.image)}
+                name={name}
+                initial={accountInitial()}
+                sizeClass={wide ? "h-20 w-20" : "h-16 w-16"}
+                textClass={
+                  wide
+                    ? "text-3xl font-bold text-primary-foreground"
+                    : "text-2xl font-bold text-primary-foreground"
+                }
+                tone="self"
+              />
+              <View class="min-w-0 flex-1 gap-1">
+                <Text
+                  testID="me-nickname"
+                  role="header"
+                  accessibilityLevel={1}
+                  class={
+                    wide
+                      ? "text-[26px] font-extrabold leading-tight tracking-tight text-foreground"
+                      : "text-xl font-extrabold leading-tight tracking-tight text-foreground"
+                  }
+                >
+                  {name}
+                </Text>
+              </View>
+              <If when={!wide}>{editButton}</If>
+            </View>
+            <View
+              testID="me-city-row"
+              role="button"
+              onPress={openCityDialog}
+              class="min-h-11 flex-row items-center gap-2.5 self-start rounded-(--radius-chip) border border-(--amber-border) bg-card px-3.5 py-2 active:bg-(--amber-soft)"
             >
-              {name}
+              <PinIcon />
+              <Text class="text-xs font-semibold text-muted-foreground">{ME_COPY.cityLabel}</Text>
+              <Text testID="me-city-value" class="text-sm font-semibold text-(--ink-2)">
+                {`${cityName()} ▾`}
+              </Text>
+            </View>
+            <Text testID="me-bio" class="max-w-[680px] text-sm leading-[1.6] text-muted-foreground">
+              {bio}
             </Text>
-            <Text class="text-sm font-medium text-(--ink-2)">{cityName()}</Text>
+            <If when={wide}>{editButton}</If>
           </View>
-          {editButton}
         </View>
-        <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
-          {bio}
-        </Text>
       </View>
     );
   }
@@ -180,15 +168,15 @@ export function createMeViews(props: MeScreenProps) {
     return (
       <View
         testID="me-account-card"
-        class="overflow-hidden rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card shadow-lift"
+        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
       >
-        <View class="min-h-[64px] flex-row items-center gap-3 px-4 py-3">
-          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft)">
+        <View class="min-h-[72px] flex-row items-center gap-3 px-4 py-3.5">
+          <View class="h-10 w-10 flex-none items-center justify-center rounded-(--radius-field) bg-(--amber-soft)">
             <MailIcon />
           </View>
           <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-sm font-semibold text-foreground">{ME_COPY.emailLabel}</Text>
-            <Text testID="me-email" class="text-sm text-muted-foreground">
+            <Text class="text-xs font-semibold text-muted-foreground">{ME_COPY.emailLabel}</Text>
+            <Text testID="me-email" class="text-[15px] text-foreground">
               {profile.email}
             </Text>
           </View>
@@ -204,7 +192,7 @@ export function createMeViews(props: MeScreenProps) {
           </Text>
         </View>
         <If when={!verified}>
-          <View class="gap-1 border-t border-(--amber-border) bg-(--amber-soft) px-4 py-3">
+          <View class="gap-1 border-t border-(--line-2) bg-(--amber-soft) px-4 py-3.5">
             <Text
               testID="me-email-note"
               class={
@@ -236,33 +224,29 @@ export function createMeViews(props: MeScreenProps) {
             </View>
           </View>
         </If>
-        <View
-          testID="me-city-row"
-          role="button"
-          onPress={openCityDialog}
-          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
-        >
-          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--green-soft) bg-(--green-soft)">
-            <PinIcon />
-          </View>
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-sm font-semibold text-foreground">{ME_COPY.cityLabel}</Text>
-            <Text class="text-xs text-muted-foreground">{ME_COPY.cityHint}</Text>
-          </View>
-          <Text
-            testID="me-city-value"
-            class="max-w-[42%] text-right text-sm font-medium text-(--ink-2)"
-          >
-            {`${cityName()} ▾`}
-          </Text>
-        </View>
+      </View>
+    );
+  }
+
+  function meSettingsCard() {
+    const mode = appearanceMode?.();
+    const modeOptions: readonly { id: AppearanceMode; label: string }[] = [
+      { id: "system", label: "跟随系统" },
+      { id: "light", label: "浅色" },
+      { id: "dark", label: "深色" },
+    ];
+    return (
+      <View
+        testID="me-settings-card"
+        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
+      >
         <View
           testID="me-settings-row"
           role="button"
           onPress={() => navigate({ name: "appearance" })}
-          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
+          class="min-h-[68px] flex-row items-center gap-3 px-4 py-3 active:bg-(--amber-soft)"
         >
-          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft)">
+          <View class="h-10 w-10 flex-none items-center justify-center rounded-(--radius-field) bg-(--amber-soft)">
             <GearIcon />
           </View>
           <View class="min-w-0 flex-1 gap-0.5">
@@ -271,13 +255,57 @@ export function createMeViews(props: MeScreenProps) {
           </View>
           <Text class="text-xl leading-none text-muted-foreground">›</Text>
         </View>
+        <If when={appearanceMode !== undefined && selectAppearanceMode !== undefined}>
+          <View
+            testID="me-appearance-mode-picker"
+            class="gap-2 border-t border-(--line-2) px-4 py-3.5"
+          >
+            <View
+              testID="me-appearance-mode-group"
+              role="radiogroup"
+              accessibilityLabel={ME_COPY.settingsHint}
+              class="flex-row gap-2"
+            >
+              <Each of={modeOptions} key={(option) => option.id}>
+                {(entry) => {
+                  const option = entry();
+                  const selected = mode === option.id;
+                  return (
+                    <View
+                      testID={`me-appearance-mode-${option.id}`}
+                      role="radio"
+                      accessibilityLabel={option.label}
+                      accessibilityState={{ selected, checked: selected }}
+                      onPress={() => selectAppearanceMode?.(option.id)}
+                      class={
+                        selected
+                          ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-2 py-2 active:opacity-90"
+                          : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-2 py-2 active:bg-(--amber-soft)"
+                      }
+                    >
+                      <Text
+                        class={
+                          selected
+                            ? "text-[13px] font-bold text-primary-foreground"
+                            : "text-[13px] font-semibold text-(--ink-2)"
+                        }
+                      >
+                        {option.label}
+                      </Text>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
+          </View>
+        </If>
         <View
           testID="me-about-row"
           role="button"
           onPress={() => navigate({ name: "about" })}
-          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
+          class="min-h-[68px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--amber-soft)"
         >
-          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--line-2) bg-(--muted)">
+          <View class="h-10 w-10 flex-none items-center justify-center rounded-(--radius-field) bg-(--muted)">
             <InfoIcon />
           </View>
           <View class="min-w-0 flex-1 gap-0.5">
@@ -290,9 +318,9 @@ export function createMeViews(props: MeScreenProps) {
           testID="sign-out"
           role="button"
           onPress={requestSignOut}
-          class="min-h-[64px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--pink)"
+          class="min-h-[68px] flex-row items-center gap-3 border-t border-(--line-2) px-4 py-3 active:bg-(--pink)"
         >
-          <View class="h-9 w-9 flex-none items-center justify-center rounded-(--radius-field) border border-(--pink) bg-(--pink)">
+          <View class="h-10 w-10 flex-none items-center justify-center rounded-(--radius-field) bg-(--pink)">
             <LogoutIcon />
           </View>
           <View class="min-w-0 flex-1 gap-0.5">
@@ -305,16 +333,73 @@ export function createMeViews(props: MeScreenProps) {
     );
   }
 
-  function meAccountSection() {
+  function meQuickRoutes() {
+    const quickRoutes = [
+      {
+        key: "trips",
+        label: "我的行程",
+        hint: "已参与与待确认",
+        route: { name: "trips" } as RouteInput,
+      },
+      {
+        key: "messages",
+        label: "消息中心",
+        hint: "群聊与通知",
+        route: { name: "messages" } as RouteInput,
+      },
+    ];
+    const wide = !narrow();
     return (
-      <View class="gap-2">
-        <View class="flex-row items-end justify-between gap-3 px-1">
-          <Text class="text-lg font-bold tracking-tight text-foreground">
-            {ME_COPY.accountSectionTitle}
-          </Text>
-          <Text class="text-xs text-muted-foreground">{ME_COPY.accountSectionHint}</Text>
+      <View testID="me-quick-routes" class="gap-3">
+        <Text class="px-1 text-lg font-bold tracking-tight text-foreground">常用入口</Text>
+        <View class="flex-row flex-wrap gap-3">
+          <Each of={quickRoutes} key={(item) => item.key}>
+            {(entry) => {
+              const item = entry();
+              return (
+                <View
+                  testID={`me-quick-${item.key}`}
+                  role="button"
+                  onPress={() => navigate(item.route)}
+                  class={
+                    wide
+                      ? "min-h-[72px] min-w-0 flex-1 flex-row items-center gap-2.5 rounded-(--radius-card) border border-border bg-card px-3.5 py-3 shadow-card active:bg-(--amber-soft)"
+                      : "min-h-[72px] w-[48%] flex-none flex-row items-center gap-2.5 rounded-(--radius-card) border border-border bg-card px-3 py-3 shadow-card active:bg-(--amber-soft)"
+                  }
+                >
+                  <View class="min-w-0 flex-1 gap-0.5">
+                    <Text class="text-sm font-bold text-foreground">{item.label}</Text>
+                    <Text class="text-xs text-muted-foreground">{item.hint}</Text>
+                  </View>
+                  <Text class="text-xl leading-none text-muted-foreground">›</Text>
+                </View>
+              );
+            }}
+          </Each>
         </View>
-        {meAccountCard()}
+      </View>
+    );
+  }
+
+  function meAccountSection() {
+    const wide = !narrow();
+    return (
+      <View class={wide ? "flex-row items-start gap-4" : "gap-4"}>
+        <View class={wide ? "min-w-0 flex-1 gap-2" : "gap-2"}>
+          <View class="gap-1 px-1">
+            <Text class="text-lg font-bold tracking-tight text-foreground">
+              {ME_COPY.accountSectionTitle}
+            </Text>
+            <Text class="text-xs text-muted-foreground">{ME_COPY.accountSectionHint}</Text>
+          </View>
+          {meAccountCard()}
+        </View>
+        <View class={wide ? "min-w-0 flex-1 gap-2" : "gap-2"}>
+          <Text class="px-1 text-lg font-bold tracking-tight text-foreground">
+            {ME_COPY.settingsLabel}
+          </Text>
+          {meSettingsCard()}
+        </View>
       </View>
     );
   }
@@ -354,12 +439,13 @@ export function createMeViews(props: MeScreenProps) {
     const profile = me();
     if (narrow()) {
       return (
-        <View testID="me-content" class="w-full gap-4">
+        <View testID="me-content" class="w-full max-w-[640px] self-center gap-5">
           {meIdentityCard()}
           {meLoadState()}
+          <If when={profile !== null}>{meQuickRoutes()}</If>
           <If when={profile !== null}>{meAccountSection()}</If>
           <If when={profileError() !== null && !profileEditing()}>
-            <Text testID="sign-out-error" class="text-sm text-destructive">
+            <Text testID="sign-out-error" class="px-1 text-sm text-destructive">
               {profileError() ?? ""}
             </Text>
           </If>
@@ -367,13 +453,14 @@ export function createMeViews(props: MeScreenProps) {
       );
     }
     return (
-      <View testID="me-content" class="w-full max-w-[820px] flex-row items-start gap-5 self-center">
-        <View class="w-[264px] flex-none">{meIdentityCard()}</View>
-        <View class="min-w-0 flex-1 gap-4">
+      <View testID="me-content" class="w-full max-w-[960px] flex-row items-start gap-5 self-center">
+        <View class="w-[264px] flex-none gap-5">{meIdentityCard()}</View>
+        <View class="min-w-0 flex-1 gap-5">
           {meLoadState()}
+          <If when={profile !== null}>{meQuickRoutes()}</If>
           <If when={profile !== null}>{meAccountSection()}</If>
           <If when={profileError() !== null && !profileEditing()}>
-            <Text testID="sign-out-error" class="text-sm text-destructive">
+            <Text testID="sign-out-error" class="px-1 text-sm text-destructive">
               {profileError() ?? ""}
             </Text>
           </If>
@@ -385,8 +472,11 @@ export function createMeViews(props: MeScreenProps) {
   function profileFormFields() {
     const avatarBusy = profileSaving() || profileAvatarPicking();
     return (
-      <View class="gap-[18px]">
-        <View testID="profile-avatar-editor" class="flex-row items-center gap-4">
+      <View class="gap-5">
+        <View
+          testID="profile-avatar-editor"
+          class="flex-row items-center gap-4 rounded-(--radius-field) bg-(--bg-soft) p-3.5"
+        >
           <UserAvatar
             testID="profile-avatar-preview"
             userId={me()?.user_id ?? session()?.id ?? null}
@@ -407,7 +497,7 @@ export function createMeViews(props: MeScreenProps) {
                 onPress={() => {
                   if (!avatarBusy) void pickProfileAvatar();
                 }}
-                class="min-h-11 items-center justify-center"
+                class="min-h-10 items-center justify-center rounded-(--radius-chip) border border-(--amber-border) bg-card px-3 active:bg-(--amber-soft)"
               >
                 <Text
                   class={
@@ -426,7 +516,7 @@ export function createMeViews(props: MeScreenProps) {
                 onPress={() => {
                   if (!avatarBusy) rollProfileAvatar();
                 }}
-                class="min-h-11 items-center justify-center"
+                class="min-h-10 items-center justify-center rounded-(--radius-chip) border border-(--amber-border) bg-card px-3 active:bg-(--amber-soft)"
               >
                 <Text
                   class={
@@ -477,7 +567,7 @@ export function createMeViews(props: MeScreenProps) {
             value={profileDraftNickname()}
             onChange={(e) => profileDraftNickname.set(e.value)}
             placeholder={ME_COPY.nicknamePlaceholder}
-            class="h-[46px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+            class="h-[48px] w-full rounded-(--radius-field) border-[1.5px] border-(--input) bg-card px-3.5 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
         <View class="gap-[7px]">
@@ -493,7 +583,7 @@ export function createMeViews(props: MeScreenProps) {
             onChange={(e) => profileDraftBio.set(e.value)}
             placeholder={ME_COPY.bioPlaceholder}
             multiline={true}
-            class="h-[104px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
+            class="h-[112px] w-full rounded-(--radius-field) border-[1.5px] border-(--input) bg-card px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
         <If when={profileError() !== null}>
@@ -510,7 +600,7 @@ export function createMeViews(props: MeScreenProps) {
       <View testID="profile-edit-page" class="flex-1 bg-background">
         <View
           testID="profile-edit-topbar"
-          class="h-14 flex-row items-center border-b border-border bg-(--bg-soft) px-3"
+          class="min-h-14 flex-row items-center border-b border-(--line-2) bg-transparent px-3"
         >
           <View class="flex flex-1 flex-row items-center">
             <View
@@ -557,11 +647,11 @@ export function createMeViews(props: MeScreenProps) {
             </View>
           </View>
         </View>
-        <Scroll testID="profile-edit-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full gap-3">
+        <Scroll testID="profile-edit-scroll" class="flex-1" contentClass="px-5 pb-8 pt-6">
+          <View class="w-full max-w-[560px] gap-4 self-center">
             <View
               testID="profile-form"
-              class="rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
+              class="rounded-(--radius-panel) border border-border bg-card p-5 shadow-card"
             >
               {profileFormFields()}
             </View>
@@ -584,7 +674,7 @@ export function createMeViews(props: MeScreenProps) {
         onOpenChange={(event) => {
           if (!event.open) requestCloseProfileEdit();
         }}
-        class="mx-auto my-auto w-full max-w-[440px] gap-[18px] rounded-(--radius-panel) bg-card p-6 shadow-panel"
+        class="mx-auto my-auto w-full max-w-[440px] gap-5 rounded-(--radius-panel) border border-(--amber-border) bg-card p-5 shadow-panel"
         backdropClass="bg-(--overlay)"
       >
         <View class="flex-row items-center justify-between gap-3">
@@ -608,7 +698,7 @@ export function createMeViews(props: MeScreenProps) {
         </View>
         <View
           testID="profile-form"
-          class="gap-[18px] rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
+          class="rounded-(--radius-card) border border-border bg-(--bg-soft) p-4"
         >
           {profileFormFields()}
         </View>
