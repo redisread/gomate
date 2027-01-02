@@ -1,4 +1,4 @@
-import { Text, token, View } from "nsh";
+import { Text, token, View, windowSize } from "nsh";
 import { activityDateLine, activityDurationLabel, activityTimeRange } from "../core/format";
 import {
   ACTION_COPY,
@@ -15,6 +15,7 @@ import { displayNickname, memberNickname } from "../profile/people";
 import type { RouteInput } from "../navigation/routes";
 import type { ActivityDetail, ActivityMember } from "../core/types";
 import { PlaceCover, UserAvatar, WARM_PRESSABLE, warmFocusRing } from "../appearance/warm-ui";
+import { ClockIcon, PinIcon, UsersIcon } from "./icons";
 
 function joinedStatusText(current: ActivityDetail): string {
   if (current.viewer?.role === "host") return "你是发起人";
@@ -122,8 +123,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
   const membersError = () => props.membersError();
   const memberTipId = () => props.memberTipId();
   const actionAreaPosition = (): "relative" | "sticky" => {
-    const viewportWidth = (globalThis as { innerWidth?: unknown }).innerWidth;
-    return typeof viewportWidth === "number" && viewportWidth >= 900 ? "sticky" : "relative";
+    return windowSize().width >= 900 ? "sticky" : "relative";
   };
   // A long press keeps its tip after release; skip the press-up clear once.
   let longPressed: string | null = null;
@@ -275,7 +275,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
 
         <View class="gap-4 pt-2">
           <View class="flex-row gap-3">
-            <Text class="w-6 text-xl text-(--amber-ink)">◷</Text>
+            <ClockIcon />
             <View class="min-w-0 flex-1 gap-1">
               <Text class="text-xs font-semibold text-muted-foreground">时间</Text>
               <View class="flex-row flex-wrap items-baseline gap-2">
@@ -304,7 +304,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
           </View>
 
           <View class="flex-row gap-3">
-            <Text class="w-6 text-xl text-(--amber-ink)">⌖</Text>
+            <PinIcon />
             <View class="min-w-0 flex-1 gap-1">
               <Text class="text-xs font-semibold text-muted-foreground">地点</Text>
               <View
@@ -366,7 +366,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
           </View>
 
           <View class="flex-row gap-3">
-            <Text class="w-6 text-xl text-(--amber-ink)">♙</Text>
+            <UsersIcon />
             <View class="min-w-0 flex-1 gap-1">
               <Text class="text-xs font-semibold text-muted-foreground">人数</Text>
               <View class="flex-row flex-wrap items-baseline gap-2">
@@ -676,7 +676,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               current() !== null
             }
           >
-            <View class="gap-3 border-t border-(--line-2) pt-4">
+            <View class="gap-3 pt-4">
               <View class="gap-1">
                 <Text testID="joined-status" class="text-base font-bold text-foreground">
                   {joinedText()}
@@ -719,7 +719,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
           </If>
 
           <If when={viewer()?.role === "host"}>
-            <View class="gap-3 border-t border-(--line-2) pt-4">
+            <View class="gap-3 pt-4">
               <View class="gap-1">
                 <View class="flex-row items-center justify-between gap-2">
                   <Text class="text-base font-bold text-foreground">
