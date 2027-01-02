@@ -86,4 +86,32 @@ else
   echo "==> Working tree clean."
 fi
 
+changed_files=""
+if git rev-parse --verify --quiet origin/main >/dev/null; then
+  changed_files="$(git diff --name-only origin/main...HEAD || true)"
+fi
+if [[ -z "$changed_files" ]]; then
+  changed_files="$(git status --short | awk '{print $NF}' || true)"
+else
+  uncommitted_files="$(git status --short | awk '{print $NF}' || true)"
+  if [[ -n "$uncommitted_files" ]]; then
+    changed_files="$(printf '%s\n%s\n' "$changed_files" "$uncommitted_files")"
+  fi
+fi
+
+ui_hits="$(printf '%s\n' "$changed_files" | grep -E '^packages/app/src/(screens|motion|guest-home|appearance|poster)/' | sort -u || true)"
+if [[ -n "$ui_hits" ]]; then
+  echo ""
+  echo "=================================================================="
+  echo "[UI VISUAL GATE] 检测到受控 UI 路径改动："
+  printf '%s\n' "$ui_hits" | sed 's/^/  - /'
+  echo ""
+  echo "提审前硬门禁（详见 AGENTS.md 与 .agents/skills/gomate-visual-testing/SKILL.md）："
+  echo "  1. 拍摄真实 Chrome 浅色 + 深色截图（含受影响的手机/桌面视口，改前/改后对比）；"
+  echo "  2. 使用 gh pr edit <N> --attach <png> 内联进 PR 描述，确认存在 user-attachments/assets/；"
+  echo "  3. 未挂图禁止分配审查，审查方发现缺图直接退回。"
+  echo "=================================================================="
+  echo ""
+fi
+
 echo "==> Local verification passed."
