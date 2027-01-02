@@ -655,8 +655,11 @@ test("my trips filters by when and role, paginates with a cursor, and keeps canc
   expect(app.texts()).toContain("我发起的 · 待确认成行");
   expect(app.texts()).toContain("已加入");
   expect(app.texts()).toContain("12月12日 周六");
-  expect(app.texts()).toContain("16:30 – 18:00 · 南头古城");
-  expect(app.texts()).toContain("查看活动安排 →");
+  expect(app.texts()).toContain("16:30 – 18:00");
+  expect(app.texts()).toContain("南头古城");
+  expect(app.texts()).toContain("待确认出发");
+  expect(app.texts()).toContain("编辑");
+  expect(app.texts()).toContain("群聊");
 
   const first = new URL(requests[0] ?? "").searchParams;
   expect(first.get("when")).toBe("upcoming");

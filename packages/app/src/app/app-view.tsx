@@ -387,6 +387,7 @@ export function renderAppView(options: AppViewOptions) {
       return (
         <TripsScreen
           trips={trips}
+          narrow={narrow}
           onNewActivity={() => navigation.navigate({ name: "publish" })}
           onOpenDiscover={() =>
             navigation.navigate({
@@ -397,6 +398,10 @@ export function renderAppView(options: AppViewOptions) {
             })
           }
           onPressActivity={(id) => navigation.navigate({ name: "activity", id })}
+          onOpenConversation={(conversationId) =>
+            navigation.navigate({ name: "conversation", id: conversationId })
+          }
+          onEditActivity={(id) => navigation.navigate({ name: "activity_edit", id })}
           now={now}
         />
       );

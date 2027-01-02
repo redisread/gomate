@@ -283,3 +283,105 @@ export function SearchIcon() {
     </View>
   );
 }
+
+export function ChatBubbleIcon() {
+  return (
+    <View style={{ width: 16, height: 16, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 14, height: 11, left: 1, top: 1.5, borderRadius: 4 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 4,
+          height: 4,
+          left: 3.5,
+          top: 10,
+          transform: "rotate(45deg)",
+          borderRadius: 0.5,
+        }}
+      />
+    </View>
+  );
+}
+
+export function CalendarIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 15,
+          height: 13,
+          left: 1.5,
+          top: 3.5,
+          borderRadius: 3,
+        }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 15, height: 1.5, left: 1.5, top: 7.5 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 1.6, height: 4, left: 5, top: 1.5, borderRadius: 1 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 1.6, height: 4, right: 5, top: 1.5, borderRadius: 1 }}
+      />
+    </View>
+  );
+}
+
+export function CheckIcon() {
+  return (
+    <View style={{ width: 16, height: 16, position: "relative" }}>
+      <View
+        class="bg-(--green)"
+        style={{
+          position: "absolute",
+          width: 6,
+          height: 2,
+          left: 2.5,
+          top: 9,
+          borderRadius: 1,
+          transform: "rotate(45deg)",
+        }}
+      />
+      <View
+        class="bg-(--green)"
+        style={{
+          position: "absolute",
+          width: 10,
+          height: 2,
+          left: 5,
+          top: 7.5,
+          borderRadius: 1,
+          transform: "rotate(-45deg)",
+        }}
+      />
+    </View>
+  );
+}
+
+export function ChevronRightIcon() {
+  return (
+    <View style={{ width: 14, height: 14, position: "relative" }}>
+      <View
+        class="border-t-[1.8px] border-r-[1.8px] border-muted-foreground"
+        style={{
+          position: "absolute",
+          width: 7,
+          height: 7,
+          left: 2.5,
+          top: 3.5,
+          transform: "rotate(45deg)",
+        }}
+      />
+    </View>
+  );
+}
