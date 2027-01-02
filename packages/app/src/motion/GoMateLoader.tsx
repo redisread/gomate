@@ -148,9 +148,9 @@ export function InlineLoader(props: InlineLoaderProps) {
       class="flex-row items-center justify-center gap-2"
     >
       <View class="flex-row items-center gap-1">
-        <View class="h-1.5 w-1.5 rounded-full bg-current opacity-80" style={dots[0]?.style} />
-        <View class="h-1.5 w-1.5 rounded-full bg-current opacity-80" style={dots[1]?.style} />
-        <View class="h-1.5 w-1.5 rounded-full bg-current opacity-80" style={dots[2]?.style} />
+        <View class="h-1.5 w-1.5 rounded-full bg-primary opacity-80" style={dots[0]?.style} />
+        <View class="h-1.5 w-1.5 rounded-full bg-(--ink-2) opacity-80" style={dots[1]?.style} />
+        <View class="h-1.5 w-1.5 rounded-full bg-primary opacity-80" style={dots[2]?.style} />
       </View>
       <Text class="text-sm font-semibold text-(--ink-2)">{label}</Text>
     </View>
