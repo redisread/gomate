@@ -12,6 +12,7 @@ import {
   groupDiscoverTags,
   selectedDiscoverTags,
 } from "../places/place-filters";
+import { CardSkeletonList, InlineLoader } from "../motion";
 import type { ActivityPublic, Tag } from "../core/types";
 import { ActivityCard } from "./ActivityCard";
 import { CloseIcon } from "./icons";
@@ -251,9 +252,7 @@ export function DiscoverList(props: DiscoverListProps) {
       {discoverFilters()}
 
       <If when={props.loading()}>
-        <Text testID="discover-loading" class="text-base text-muted-foreground">
-          加载中…
-        </Text>
+        <CardSkeletonList testID="discover-loading" label="正在发现附近的活动…" count={3} />
       </If>
 
       <If when={!props.loading() && props.error() !== null}>
@@ -316,9 +315,13 @@ export function DiscoverList(props: DiscoverListProps) {
             }}
             class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {props.loadingMore() ? "加载中…" : ACTION_COPY.discoverLoadMore}
-            </Text>
+            {props.loadingMore() ? (
+              <InlineLoader label="正在加载更多活动…" />
+            ) : (
+              <Text class="text-sm font-semibold text-(--ink-2)">
+                {ACTION_COPY.discoverLoadMore}
+              </Text>
+            )}
           </View>
         </If>
         <If when={props.cursor() === null}>

@@ -1,4 +1,5 @@
 import { openUrl, Scroll, signal, Text, token, View, WebView, windowSize } from "nsh";
+import { CardSkeletonList, DetailSkeleton, InlineLoader } from "../motion";
 import { Dialog, Input } from "nsh/base";
 import { discoverTypeEmoji } from "../places/discover-filters";
 import { ACTION_COPY, ACTIVITY_TYPES, PLACE_COPY, POSTER_COPY } from "../core/messages";
@@ -554,9 +555,12 @@ export function PlacesList(props: PlacesListProps) {
       {placesFilters()}
 
       <If when={props.loading()}>
-        <Text testID="places-loading" class="text-base text-muted-foreground">
-          加载中…
-        </Text>
+        <CardSkeletonList
+          testID="places-loading"
+          label="正在探索好去处…"
+          count={3}
+          variant="place"
+        />
       </If>
 
       <If when={!props.loading() && props.error() !== null}>
@@ -631,9 +635,11 @@ export function PlacesList(props: PlacesListProps) {
             }}
             class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {props.loadingMore() ? "加载中…" : "加载更多地点"}
-            </Text>
+            {props.loadingMore() ? (
+              <InlineLoader label="正在加载更多地点…" />
+            ) : (
+              <Text class="text-sm font-semibold text-(--ink-2)">加载更多地点</Text>
+            )}
           </View>
         </If>
       </If>
@@ -954,9 +960,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
         </Text>
       </If>
       <If when={props.loading()}>
-        <Text testID="place-loading" class="text-base text-muted-foreground">
-          加载中…
-        </Text>
+        <DetailSkeleton testID="place-loading" label="正在打开地点详情…" variant="activity" />
       </If>
 
       <If when={!props.loading() && props.error() !== null}>
@@ -1145,9 +1149,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
         </View>
 
         <If when={props.activitiesLoading() && activities().length === 0}>
-          <Text testID="place-activities-loading" class="text-base text-muted-foreground">
-            加载中…
-          </Text>
+          <InlineLoader testID="place-activities-loading" label="正在加载这里的活动…" />
         </If>
 
         <If when={props.activitiesError() !== null}>
@@ -1224,9 +1226,11 @@ export function PlaceDetail(props: PlaceDetailProps) {
               onPress={props.onLoadMoreActivities}
               class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {props.activitiesLoading() ? "加载中…" : "加载更多活动"}
-              </Text>
+              {props.activitiesLoading() ? (
+                <InlineLoader label="正在加载更多活动…" />
+              ) : (
+                <Text class="text-sm font-semibold text-(--ink-2)">加载更多活动</Text>
+              )}
             </View>
           </If>
         </If>

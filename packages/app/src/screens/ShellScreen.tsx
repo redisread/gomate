@@ -11,6 +11,7 @@ import { GuestHome } from "../guest-home/GuestHome";
 import type { Route } from "../navigation/routes";
 import type { ActivityPublic, LocationPublic, Me, Unread } from "../core/types";
 import { BrandMark, UserAvatar } from "../appearance/warm-ui";
+import { GoMateLoader, RouteTransition } from "../motion";
 import type { Accessor, SignalBox } from "./access";
 import {
   isTabRootRoute,
@@ -334,7 +335,7 @@ function createShellViews(props: ShellScreenProps) {
                     </If>
                   </View>
                   <View class="flex-1" style={{ position: "relative" }}>
-                    {pageContent()}
+                    <RouteTransition route={route}>{pageContent()}</RouteTransition>
                   </View>
                 </View>
               </View>
@@ -430,7 +431,7 @@ function createShellViews(props: ShellScreenProps) {
               </View>
             </View>
             <View testID="shell-main" class="flex-1" style={{ position: "relative" }}>
-              {pageContent()}
+              <RouteTransition route={route}>{pageContent()}</RouteTransition>
             </View>
           </View>
         </If>
@@ -480,14 +481,7 @@ function createShellViews(props: ShellScreenProps) {
         }}
       >
         <BrandMark size={56} />
-        <Text
-          style={{
-            fontSize: 14,
-            color: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).muted,
-          }}
-        >
-          加载中…
-        </Text>
+        <GoMateLoader label="加载中…" />
       </View>
     );
   }

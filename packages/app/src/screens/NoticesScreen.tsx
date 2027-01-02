@@ -1,4 +1,5 @@
 import { Text, View } from "nsh";
+import { GoMateLoader } from "../motion";
 import { activityDateLine, activityDateTime, activityTimeRange } from "../core/format";
 import {
   noticeDetailBody,
@@ -132,9 +133,7 @@ export function NoticesList(props: NoticesListProps) {
       </View>
 
       <If when={props.noticesLoading() && props.notices().length === 0}>
-        <Text testID="notices-loading" class="text-sm text-muted-foreground">
-          {PHASE2_COPY.loading}
-        </Text>
+        <GoMateLoader testID="notices-loading" label="正在读取通知…" compact />
       </If>
       <If when={props.noticesError() !== null}>
         <Text testID="notices-error" class="text-sm text-destructive">

@@ -1,4 +1,5 @@
 import { Text, View } from "nsh";
+import { CardSkeletonList } from "../motion";
 import { activityTimeRange, tripDateLabel } from "../core/format";
 import { TRIPS_COPY, lifecycleLabel } from "../core/messages";
 import type { ActivityDetail } from "../core/types";
@@ -213,9 +214,7 @@ export function TripsScreen(props: TripsScreenProps) {
       </View>
 
       <If when={tripsLoading() && items().length === 0}>
-        <Text testID="trips-loading" class="text-base text-muted-foreground">
-          {TRIPS_COPY.loading}
-        </Text>
+        <CardSkeletonList testID="trips-loading" label="正在整理你的行程…" count={2} />
       </If>
 
       <If when={tripsError() !== null && items().length === 0}>

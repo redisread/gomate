@@ -17,6 +17,7 @@ import {
   type ViewRef,
   type ViewStyle,
 } from "nsh";
+import { GoMateLoader } from "../motion";
 import type { GuestColorPalette } from "../appearance/appearance";
 import {
   warmActivePrimary as ACTIVE_PRIMARY,
@@ -441,12 +442,9 @@ export function GuestHome(props: GuestHomeProps) {
         </If>
 
         <If when={props.activitiesLoading()}>
-          <Text
-            testID="guest-activities-loading"
-            style={{ marginTop: 14, fontSize: 13.5, color: C().muted }}
-          >
-            加载中…
-          </Text>
+          <View class="pt-3.5">
+            <GoMateLoader testID="guest-activities-loading" label="加载中…" compact />
+          </View>
         </If>
 
         <If when={!props.activitiesLoading() && props.activitiesError() !== null}>
@@ -601,12 +599,9 @@ export function GuestHome(props: GuestHomeProps) {
         </If>
 
         <If when={props.placesLoading() && props.places().length === 0}>
-          <Text
-            testID="guest-places-list-loading"
-            style={{ marginTop: 14, fontSize: 13.5, color: C().muted }}
-          >
-            加载中…
-          </Text>
+          <View class="pt-3.5">
+            <GoMateLoader testID="guest-places-list-loading" label="加载中…" compact />
+          </View>
         </If>
 
         <If when={props.placesError() !== null}>

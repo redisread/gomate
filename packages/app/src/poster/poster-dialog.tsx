@@ -12,6 +12,7 @@
 
 import { Text, View } from "nsh";
 import { Avatar, Dialog } from "nsh/base";
+import { GoMateLoader } from "../motion";
 import { POSTER_COPY } from "../core/messages";
 import {
   posterExportCapabilities,
@@ -109,10 +110,8 @@ export function PosterDialog(props: PosterDialogProps) {
       </Text>
 
       <If when={props.state.kind === "loading"}>
-        <View class="items-center justify-center rounded-(--radius-field) bg-muted px-4 py-10">
-          <Text testID="poster-loading" class="text-sm text-muted-foreground">
-            {POSTER_COPY.loading}
-          </Text>
+        <View class="items-center justify-center rounded-(--radius-field) bg-muted px-4 py-6">
+          <GoMateLoader testID="poster-loading" label={POSTER_COPY.loading} />
         </View>
       </If>
 

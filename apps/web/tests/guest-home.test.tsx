@@ -748,7 +748,7 @@ test("login and register entries keep the guest path and land on D01", async () 
 });
 
 test("loading states show copy and retries are independent for places and activities", async () => {
-  const failure = { status: 500, body: { code: "internal_error", status: 500 }, delay: 120 };
+  const failure = { status: 500, body: { code: "internal_error", status: 500 }, delay: 500 };
   let placeCalls = 0;
   let activityCalls = 0;
   const app = await launch(
