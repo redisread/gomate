@@ -1,4 +1,16 @@
-import { openUrl, Scroll, signal, Text, token, View, WebView, windowSize } from "nsh";
+import {
+  createAnimatedValue,
+  Easing,
+  openUrl,
+  reduceMotion,
+  Scroll,
+  signal,
+  Text,
+  token,
+  View,
+  WebView,
+  windowSize,
+} from "nsh";
 import { CardSkeletonList, DetailSkeleton, InlineLoader } from "../motion";
 import { Dialog, Input } from "nsh/base";
 import { discoverTypeEmoji } from "../places/discover-filters";
@@ -27,7 +39,7 @@ import {
 } from "../places/map-launcher";
 import { PlaceCover } from "../appearance/warm-ui";
 import { ActivityCard } from "./ActivityCard";
-import { discoverTagGroupTone } from "./DiscoverScreen";
+import { discoverTagGroupTone, pickRandomId } from "./DiscoverScreen";
 import { CloseIcon, SearchIcon } from "./icons";
 
 /** The place-applicable activity types, in the discover chip order. */
@@ -52,11 +64,11 @@ function LocationCard(props: {
       class={
         props.compact()
           ? props.selected()
-            ? "flex-row items-center gap-3 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) px-3 py-1.5 shadow-card"
-            : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card px-3 py-1.5 shadow-card"
+            ? "flex-row items-center gap-3 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) px-3 py-1.5 shadow-card active:opacity-90"
+            : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card px-3 py-1.5 shadow-card hover:border-(--amber-line) active:opacity-90"
           : props.selected()
-            ? "gap-1 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
-            : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+            ? "gap-2 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-3 shadow-card active:opacity-90"
+            : "gap-2 rounded-(--radius-card) border border-border bg-card p-3 shadow-card hover:border-(--amber-line) active:opacity-90"
       }
     >
       <If when={props.compact()}>
@@ -131,53 +143,77 @@ function LocationCard(props: {
         </View>
       </If>
       <If when={!props.compact()}>
-        <PlaceCover
-          place={item()}
-          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: token("border") }}
-          monogramSize={64}
-          decorSize={104}
-          radius={12}
-        />
-        <Text class="text-base font-bold text-foreground">{item().name}</Text>
-        <If when={suitable() !== null}>
-          <Text
-            testID={`location-suitable-${item().id}`}
-            class="text-xs font-semibold text-(--amber-ink)"
-          >
-            {suitable() ?? ""}
-          </Text>
-        </If>
-        <Text class="text-sm text-muted-foreground">{item().description}</Text>
-        <If when={cardTags().visible.length > 0}>
-          <View
-            testID={`location-tags-${item().id}`}
-            class="flex-row flex-wrap items-center gap-1.5"
-          >
-            <Each of={cardTags().visible} key={(tagEntry) => tagEntry.id}>
-              {(tagEntry) => {
-                const tag = tagEntry();
-                return (
-                  <View class="rounded-(--radius-chip) border border-border bg-muted px-2 py-0.5">
-                    <Text class="text-xs text-(--ink-2)">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                  </View>
-                );
-              }}
-            </Each>
-            <If when={cardTags().extra > 0}>
+        <View style={{ position: "relative", width: "100%" }}>
+          <PlaceCover
+            place={item()}
+            style={{ width: "100%", height: 120, borderWidth: 1, borderColor: token("border") }}
+            monogramSize={56}
+            decorSize={92}
+            radius={14}
+          />
+          <If when={openCount() > 0}>
+            <View
+              style={{ position: "absolute", top: 8, right: 8 }}
+              class="rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1 shadow-card"
+            >
               <Text
-                testID={`location-tags-extra-${item().id}`}
-                class="text-xs font-semibold text-muted-foreground"
+                testID={`location-count-${item().id}`}
+                class="text-xs font-semibold text-(--amber-ink)"
               >
-                {`+${cardTags().extra}`}
+                {`${openCount()} 个活动可加入`}
               </Text>
-            </If>
-          </View>
-        </If>
-        <Text testID={`location-count-${item().id}`} class="text-sm text-muted-foreground">
-          {openCount() > 0 ? `${openCount()} 个活动可加入` : "暂无活动"}
-        </Text>
+            </View>
+          </If>
+        </View>
+        <View class="gap-1 px-0.5">
+          <Text class="text-base font-bold leading-snug text-foreground">{item().name}</Text>
+          <If when={suitable() !== null}>
+            <Text
+              testID={`location-suitable-${item().id}`}
+              class="text-xs font-semibold text-(--amber-ink)"
+            >
+              {suitable() ?? ""}
+            </Text>
+          </If>
+          <Text
+            style={{ numberOfLines: 2, textOverflow: "ellipsis" }}
+            class="text-sm text-muted-foreground"
+          >
+            {item().description}
+          </Text>
+          <If when={cardTags().visible.length > 0}>
+            <View
+              testID={`location-tags-${item().id}`}
+              class="flex-row flex-wrap items-center gap-1.5 pt-0.5"
+            >
+              <Each of={cardTags().visible} key={(tagEntry) => tagEntry.id}>
+                {(tagEntry) => {
+                  const tag = tagEntry();
+                  return (
+                    <View class="rounded-(--radius-chip) border border-border bg-muted px-2 py-0.5">
+                      <Text class="text-xs text-(--ink-2)">
+                        {`${discoverTagEmoji(tag)} ${tag.name}`}
+                      </Text>
+                    </View>
+                  );
+                }}
+              </Each>
+              <If when={cardTags().extra > 0}>
+                <Text
+                  testID={`location-tags-extra-${item().id}`}
+                  class="text-xs font-semibold text-muted-foreground"
+                >
+                  {`+${cardTags().extra}`}
+                </Text>
+              </If>
+            </View>
+          </If>
+          <If when={openCount() === 0}>
+            <Text testID={`location-count-${item().id}`} class="text-xs text-muted-foreground">
+              暂无活动
+            </Text>
+          </If>
+        </View>
       </If>
     </View>
   );
@@ -215,14 +251,27 @@ interface PlacesListProps {
 }
 
 export function PlacesList(props: PlacesListProps) {
+  const diceScale = createAnimatedValue(1);
+
+  function pulseAndPickRandomPlace(): void {
+    const targetId = pickRandomId(props.items(), props.selectedId());
+    if (targetId === null) return;
+    if (!reduceMotion()) {
+      void diceScale.stop();
+      diceScale.set(1.08);
+      void diceScale.timing(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+    }
+    props.onPressPlace(targetId);
+  }
+
   function placesSearchRow() {
     return (
       <View
         testID="places-search-row"
         class={
           props.searchFocused()
-            ? "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--amber-line) bg-card px-3"
-            : "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--input) bg-card px-3"
+            ? "min-h-11 flex-row items-center gap-2 rounded-full border border-(--amber-line) bg-card px-3.5 shadow-card"
+            : "min-h-11 flex-row items-center gap-2 rounded-full border border-(--input) bg-card px-3.5"
         }
         onFocusIn={props.onSearchFocus}
         onFocusOut={props.onSearchBlur}
@@ -524,13 +573,28 @@ export function PlacesList(props: PlacesListProps) {
   }
 
   return (
-    <View class={props.compact() ? "gap-2" : "gap-4"}>
+    <View class={props.compact() ? "gap-2" : "gap-3"}>
       <If when={!props.compact()}>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          地点 · 城市好去处
-        </Text>
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+            地点 · 城市好去处
+          </Text>
+          <If when={!props.loading() && props.error() === null && props.items().length >= 2}>
+            <View
+              testID="places-random-pick"
+              role="button"
+              accessibilityLabel="随便去哪，随机挑一个地点"
+              onPress={pulseAndPickRandomPlace}
+              style={{ transform: [{ scale: diceScale }] }}
+              class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-full border border-(--amber-line) bg-(--amber-soft) px-2.5 py-0.5 hover:border-primary active:opacity-80"
+            >
+              <Text class="text-xs">🎲</Text>
+              <Text class="text-xs font-semibold text-(--amber-ink)">随便去哪</Text>
+            </View>
+          </If>
+        </View>
       </If>
-      <View class="flex-row items-baseline justify-between gap-2">
+      <View class="flex-row items-center justify-between gap-2">
         <Text
           role="header"
           accessibilityLevel={1}
@@ -538,17 +602,27 @@ export function PlacesList(props: PlacesListProps) {
         >
           {`逛${props.cityName()}的地点`}
         </Text>
-        <If
-          when={
-            props.compact() &&
-            !props.loading() &&
-            props.error() === null &&
-            props.items().length > 0
-          }
-        >
-          <Text testID="places-result-count" class="shrink-0 text-sm text-muted-foreground">
-            {resultCountText()}
-          </Text>
+        <If when={props.compact() && !props.loading() && props.error() === null}>
+          <View class="shrink-0 flex-row items-center gap-2">
+            <If when={props.items().length >= 2}>
+              <View
+                testID="places-random-pick"
+                role="button"
+                accessibilityLabel="随便去哪，随机挑一个地点"
+                onPress={pulseAndPickRandomPlace}
+                style={{ transform: [{ scale: diceScale }] }}
+                class="min-h-7 shrink-0 flex-row items-center gap-1 rounded-full border border-(--amber-line) bg-(--amber-soft) px-2.5 py-0.5 hover:border-primary active:opacity-80"
+              >
+                <Text class="text-xs">🎲</Text>
+                <Text class="text-xs font-semibold text-(--amber-ink)">随便去哪</Text>
+              </View>
+            </If>
+            <If when={props.items().length > 0}>
+              <Text testID="places-result-count" class="shrink-0 text-xs text-muted-foreground">
+                {resultCountText()}
+              </Text>
+            </If>
+          </View>
         </If>
       </View>
       {placesSearchRow()}

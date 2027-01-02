@@ -1,4 +1,4 @@
-import { Scroll, Text, View, windowSize } from "nsh";
+import { createAnimatedValue, Easing, reduceMotion, Scroll, Text, View, windowSize } from "nsh";
 import { Dialog } from "nsh/base";
 import {
   discoverActiveFilterLabel,
@@ -7,11 +7,7 @@ import {
   type DiscoverTagGroupId,
 } from "../places/discover-filters";
 import { ACTION_COPY, ACTIVITY_TYPES } from "../core/messages";
-import {
-  commonDiscoverTags,
-  groupDiscoverTags,
-  selectedDiscoverTags,
-} from "../places/place-filters";
+import { groupDiscoverTags, selectedDiscoverTags } from "../places/place-filters";
 import { CardSkeletonList, InlineLoader } from "../motion";
 import type { ActivityPublic, Tag } from "../core/types";
 import { ActivityCard } from "./ActivityCard";
@@ -33,6 +29,31 @@ export function discoverTagGroupTone(group: DiscoverTagGroupId): { chip: string;
   }
 }
 
+export function pickRandomId<T extends { id: string }>(
+  items: T[],
+  currentId: string | null,
+  randomFn: () => number = Math.random,
+): string | null {
+  if (items.length === 0) return null;
+  if (items.length === 1) return items[0]!.id;
+  const pool = currentId === null ? items : items.filter((item) => item.id !== currentId);
+  const candidates = pool.length > 0 ? pool : items;
+  const index = Math.floor(randomFn() * candidates.length) % candidates.length;
+  return candidates[Math.max(0, index)]!.id;
+}
+
+function chunkIntoPairs<T extends { id: string }>(
+  items: T[],
+): { key: string; left: T; right: T | null }[] {
+  const rows: { key: string; left: T; right: T | null }[] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    const left = items[i]!;
+    const right = items[i + 1] ?? null;
+    rows.push({ key: `${left.id}-${i}`, left, right });
+  }
+  return rows;
+}
+
 interface DiscoverListProps {
   cityName: () => string;
   items: () => ActivityPublic[];
@@ -43,7 +64,9 @@ interface DiscoverListProps {
   selectedId: () => string | null;
   tags: () => Tag[];
   filterState: () => { type: string | null; tagIds: string[] };
-  typePulse: ReturnType<typeof import("nsh").createAnimatedValue>;
+  typePulse: ReturnType<typeof createAnimatedValue>;
+  /** Desktop wide list pane: render cards in a clean two-column grid. */
+  wideGrid?: () => boolean;
   onRetry: () => void;
   onLoadMore: () => void;
   onPressActivity: (id: string) => void;
@@ -55,9 +78,53 @@ interface DiscoverListProps {
 }
 
 export function DiscoverList(props: DiscoverListProps) {
+  const diceScale = createAnimatedValue(1);
+
   function hasDiscoverFilters(): boolean {
     const state = props.filterState();
     return state.type !== null || state.tagIds.length > 0;
+  }
+
+  function hasSelectedTags(): boolean {
+    return props.filterState().tagIds.length > 0;
+  }
+
+  function pulseAndPickRandom(): void {
+    const targetId = pickRandomId(props.items(), props.selectedId());
+    if (targetId === null) return;
+    if (!reduceMotion()) {
+      void diceScale.stop();
+      diceScale.set(1.08);
+      void diceScale.timing(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+    }
+    props.onPressActivity(targetId);
+  }
+
+  function filterSheetButton() {
+    const count = () => props.filterState().tagIds.length;
+    return (
+      <View
+        testID="filter-tags-open"
+        role="button"
+        accessibilityLabel={count() > 0 ? `筛选标签，已选 ${count()} 个` : "筛选标签"}
+        onPress={props.onOpenTagSheet}
+        class={
+          count() > 0
+            ? "min-h-9 shrink-0 flex-row items-center gap-1 rounded-full border border-(--amber-line) bg-(--amber-soft) px-3 py-1 active:opacity-80"
+            : "min-h-9 shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-3 py-1 hover:border-(--amber-line) active:bg-(--amber-soft)"
+        }
+      >
+        <Text
+          class={
+            count() > 0
+              ? "text-xs font-semibold text-(--amber-ink)"
+              : "text-xs font-semibold text-(--ink-2)"
+          }
+        >
+          {count() > 0 ? `筛选 · ${count()}` : "筛选"}
+        </Text>
+      </View>
+    );
   }
 
   function discoverTypeRow() {
@@ -75,7 +142,7 @@ export function DiscoverList(props: DiscoverListProps) {
               ? { position: "relative", transform: [{ scale: props.typePulse }] }
               : { position: "relative" }
           }
-          class="min-h-10 shrink-0 items-center justify-center px-1.5"
+          class="min-h-10 shrink-0 items-center justify-center px-1.5 active:opacity-75"
         >
           <View class="flex-row items-center gap-1">
             <If when={emoji !== undefined}>
@@ -102,13 +169,13 @@ export function DiscoverList(props: DiscoverListProps) {
     };
 
     return (
-      <View class="flex-row items-center border-b border-border">
+      <View class="flex-row items-center gap-2 border-b border-border pb-0.5">
         <Scroll
           testID="discover-type-scroll"
           horizontal={true}
           scrollbar={false}
           class="flex-1"
-          contentClass="flex-row items-center gap-2"
+          contentClass="flex-row items-center gap-1.5"
         >
           {renderTypeTab(null, "全部")}
           <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
@@ -118,31 +185,21 @@ export function DiscoverList(props: DiscoverListProps) {
             }}
           </Each>
         </Scroll>
-        <If when={hasDiscoverFilters()}>
-          <View
-            testID="filter-clear"
-            role="button"
-            accessibilityLabel="清除筛选"
-            onPress={props.onClearFilters}
-            class="min-h-10 shrink-0 items-center justify-center rounded-lg px-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-xs font-semibold text-(--amber-ink)">清除</Text>
-          </View>
-        </If>
+        <If when={props.tags().length > 0}>{filterSheetButton()}</If>
       </View>
     );
   }
 
-  function discoverTagRow() {
+  function selectedTagsRow() {
     return (
-      <If when={props.tags().length > 0}>
+      <If when={hasSelectedTags() || hasDiscoverFilters()}>
         <View class="flex-row items-center gap-2">
           <Scroll
             testID="discover-tag-scroll"
             horizontal={true}
             scrollbar={false}
             class="flex-1"
-            contentClass="flex-row items-center gap-2"
+            contentClass="flex-row items-center gap-1.5"
           >
             <Each
               of={selectedDiscoverTags(props.tags(), props.filterState().tagIds)}
@@ -157,7 +214,7 @@ export function DiscoverList(props: DiscoverListProps) {
                     accessibilityLabel={`已选标签：${tag.name}，点按取消`}
                     accessibilityState={{ selected: true }}
                     onPress={() => props.onRemoveTag(tag.id)}
-                    class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1"
+                    class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-full border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1 active:opacity-80"
                   >
                     <Text class="text-xs font-semibold text-(--amber-ink)">{`# ${tag.name}`}</Text>
                     <Text class="text-sm font-bold text-(--amber-ink)">×</Text>
@@ -165,53 +222,27 @@ export function DiscoverList(props: DiscoverListProps) {
                 );
               }}
             </Each>
-            <Each
-              of={commonDiscoverTags(props.tags(), props.filterState().tagIds)}
-              key={(entry) => `common-${entry.id}`}
-            >
-              {(entry) => {
-                const tag = entry();
-                return (
-                  <View
-                    testID={`filter-common-tag-${tag.id}`}
-                    role="button"
-                    accessibilityLabel={`标签：${tag.name}`}
-                    accessibilityState={{ selected: false }}
-                    onPress={() => props.onAddTag(tag.id)}
-                    class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-xs text-(--ink-2)">{`# ${tag.name}`}</Text>
-                  </View>
-                );
-              }}
-            </Each>
+            <If when={!hasSelectedTags()}>
+              <Text
+                testID="discover-active-filters"
+                class="text-xs font-semibold text-(--amber-ink)"
+              >
+                {discoverActiveFilterLabel(
+                  props.filterState().type,
+                  props.filterState().tagIds,
+                  props.tags(),
+                ) ?? ""}
+              </Text>
+            </If>
           </Scroll>
           <View
-            testID="filter-tags-open"
+            testID="filter-clear"
             role="button"
-            accessibilityLabel={
-              props.filterState().tagIds.length > 0
-                ? `选择标签，已选 ${props.filterState().tagIds.length} 个`
-                : "选择标签"
-            }
-            onPress={props.onOpenTagSheet}
-            class={
-              props.filterState().tagIds.length > 0
-                ? "min-h-8 shrink-0 items-center justify-center rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1 active:bg-(--amber-border)"
-                : "min-h-8 shrink-0 items-center justify-center rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
-            }
+            accessibilityLabel="清除筛选"
+            onPress={props.onClearFilters}
+            class="min-h-8 shrink-0 items-center justify-center rounded-full px-2.5 active:bg-(--amber-soft)"
           >
-            <Text
-              class={
-                props.filterState().tagIds.length > 0
-                  ? "text-xs font-semibold text-(--amber-ink)"
-                  : "text-xs font-semibold text-(--ink-2)"
-              }
-            >
-              {props.filterState().tagIds.length > 0
-                ? `标签 · ${props.filterState().tagIds.length}`
-                : "更多标签"}
-            </Text>
+            <Text class="text-xs font-semibold text-(--amber-ink)">清除</Text>
           </View>
         </View>
       </If>
@@ -222,25 +253,46 @@ export function DiscoverList(props: DiscoverListProps) {
     return (
       <View testID="discover-filters" class="gap-2">
         {discoverTypeRow()}
-        {discoverTagRow()}
+        {selectedTagsRow()}
       </View>
     );
   }
 
+  const useTwoColumns = (): boolean => props.wideGrid?.() ?? false;
+
   return (
-    <View class="gap-4">
-      <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">发现 · 近期可加入</Text>
-      <Text
-        role="header"
-        accessibilityLevel={1}
-        class="text-2xl font-extrabold tracking-tight text-foreground"
-      >
-        想出门，和谁一起去？
-      </Text>
-      <Text testID="discover-summary" class="text-sm text-muted-foreground">
-        {`${props.cityName()} · ${props.items().length} 个活动可加入`}
-      </Text>
-      <If when={hasDiscoverFilters()}>
+    <View class="gap-3">
+      <View class="gap-1">
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+            发现 · 近期可加入
+          </Text>
+          <If when={!props.loading() && props.error() === null && props.items().length >= 2}>
+            <View
+              testID="discover-random-pick"
+              role="button"
+              accessibilityLabel="随便逛逛，随机打开一场活动"
+              onPress={pulseAndPickRandom}
+              style={{ transform: [{ scale: diceScale }] }}
+              class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-full border border-(--amber-line) bg-(--amber-soft) px-2.5 py-0.5 hover:border-primary active:opacity-80"
+            >
+              <Text class="text-xs">🎲</Text>
+              <Text class="text-xs font-semibold text-(--amber-ink)">随便逛逛</Text>
+            </View>
+          </If>
+        </View>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
+          想出门，和谁一起去？
+        </Text>
+        <Text testID="discover-summary" class="text-xs text-muted-foreground">
+          {`${props.cityName()} · ${props.items().length} 个活动可加入`}
+        </Text>
+      </View>
+      <If when={hasSelectedTags()}>
         <Text testID="discover-active-filters" class="text-xs font-semibold text-(--amber-ink)">
           {discoverActiveFilterLabel(
             props.filterState().type,
@@ -292,19 +344,52 @@ export function DiscoverList(props: DiscoverListProps) {
       </If>
 
       <If when={!props.loading() && props.error() === null && props.items().length > 0}>
-        <View role="list" class="gap-3">
-          <Each of={props.items()} key={(entry) => entry.id}>
-            {(entry) => {
-              return (
-                <ActivityCard
-                  item={entry}
-                  selected={() => props.selectedId() === entry().id}
-                  onPress={props.onPressActivity}
-                />
-              );
-            }}
-          </Each>
-        </View>
+        <If when={useTwoColumns()}>
+          <View testID="discover-grid" role="list" class="gap-3">
+            <Each of={chunkIntoPairs(props.items())} key={(row) => row.key}>
+              {(row) => {
+                const pair = row();
+                return (
+                  <View class="flex-row gap-3">
+                    <View class="min-w-0 flex-1">
+                      <ActivityCard
+                        item={() => pair.left}
+                        selected={() => props.selectedId() === pair.left.id}
+                        compact={() => true}
+                        onPress={props.onPressActivity}
+                      />
+                    </View>
+                    <View class="min-w-0 flex-1">
+                      <If when={pair.right !== null}>
+                        <ActivityCard
+                          item={() => pair.right!}
+                          selected={() => props.selectedId() === pair.right!.id}
+                          compact={() => true}
+                          onPress={props.onPressActivity}
+                        />
+                      </If>
+                    </View>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+        </If>
+        <If when={!useTwoColumns()}>
+          <View role="list" class="gap-3">
+            <Each of={props.items()} key={(entry) => entry.id}>
+              {(entry) => {
+                return (
+                  <ActivityCard
+                    item={entry}
+                    selected={() => props.selectedId() === entry().id}
+                    onPress={props.onPressActivity}
+                  />
+                );
+              }}
+            </Each>
+          </View>
+        </If>
         <If when={props.cursor() !== null}>
           <View
             testID="discover-load-more"
@@ -313,7 +398,7 @@ export function DiscoverList(props: DiscoverListProps) {
             onPress={() => {
               if (!props.loadingMore()) props.onLoadMore();
             }}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 hover:border-(--amber-line) active:bg-(--amber-soft)"
           >
             {props.loadingMore() ? (
               <InlineLoader label="正在加载更多活动…" />
