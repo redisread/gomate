@@ -29,6 +29,7 @@
 
 - 验收截图与报告默认留在 PR 说明中，不提交进仓库。
 - **提 PR 硬门禁（Hard Gate）**：凡改动 `packages/app/src/{screens,motion,guest-home,appearance,poster}` 或其他 UI/样式/布局/动效文件的 PR，提审前**必须**拍摄真实 Chrome **浅色 + 深色**（含受影响的手机/桌面视口；修改既有界面时附**改前/改后对比**）截图，并使用 `gh >= 2.99.0` 的 `gh pr edit <N> -R redisread/gomate --attach <png>`（或人类通过 Attach files）内联生成 GitHub 原生附件 `![...](https://github.com/user-attachments/assets/...)`。
+- **对比排版规范**：所有改前/改后对比截图**必须使用 Markdown 左右对比表格排版**（`| 场景 | 改前（Before） | 改后（After） |`），便于人工直接并排审阅。
 - **只写本地路径或“已截图”无效；未挂原生附件图禁止分配审查，审查方发现缺图直接退回、不批准不合并。** 禁止浏览器自动化上传、禁止提交临时 PNG 到仓库、禁止第三方图床。
 
 ## 构建与任务图（Turborepo）
