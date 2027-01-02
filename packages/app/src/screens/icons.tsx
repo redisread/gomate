@@ -61,6 +61,57 @@ export function PinIcon() {
   );
 }
 
+export function ClockIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 16, height: 16, left: 1, top: 1, borderRadius: 9 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{ position: "absolute", width: 1.5, height: 6, left: 8.25, top: 4, borderRadius: 1 }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 5,
+          height: 1.5,
+          left: 8.25,
+          top: 9,
+          borderRadius: 1,
+          transform: "rotate(28deg)",
+          transformOrigin: "left center",
+        }}
+      />
+    </View>
+  );
+}
+
+export function UsersIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 6, height: 6, left: 6, top: 1, borderRadius: 4 }}
+      />
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 12, height: 6, left: 3, top: 10, borderRadius: 8 }}
+      />
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 4, height: 4, left: 1, top: 5, borderRadius: 3 }}
+      />
+      <View
+        class="border-[1.5px] border-(--ink-2)"
+        style={{ position: "absolute", width: 4, height: 4, right: 1, top: 5, borderRadius: 3 }}
+      />
+    </View>
+  );
+}
+
 export function GearIcon() {
   return (
     <View style={{ width: 18, height: 18, position: "relative" }}>
