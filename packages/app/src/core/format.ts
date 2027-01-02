@@ -139,6 +139,46 @@ export function tripDateLabel(iso: string, timezone: string, nowMs?: number): st
   return activityDateLine(iso, timezone, nowMs);
 }
 
+/** Month/day/weekday parts for the warm calendar anchor block when a trip has no cover image. */
+export function tripCalendarParts(
+  iso: string,
+  timezone: string,
+): { month: string; day: string; weekday: string } | null {
+  const parts = partsIn(iso, timezone);
+  if (parts === null) return null;
+  return {
+    month: `${parts.month}月`,
+    day: String(parts.day),
+    weekday: WEEKDAYS_ZH[parts.weekday] ?? "",
+  };
+}
+
+/** Real relative time badge for upcoming/in-progress trips, computed in the activity's timezone. */
+export function tripCountdownLabel(
+  startsAt: string,
+  endsAt: string,
+  nowMs: number,
+  timezone: string,
+): { text: string; tone: "green" | "amber" | "subtle" } | null {
+  const startMs = Date.parse(startsAt);
+  const endMs = Date.parse(endsAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(nowMs)) return null;
+  if (Number.isFinite(endMs) && nowMs >= startMs && nowMs <= endMs) {
+    return { text: "进行中", tone: "green" };
+  }
+  if (startMs < nowMs) return null;
+  const startParts = partsIn(startsAt, timezone);
+  const nowParts = partsIn(new Date(nowMs).toISOString(), timezone);
+  if (startParts === null || nowParts === null) return null;
+  const startDay = Date.UTC(startParts.year, startParts.month - 1, startParts.day);
+  const nowDay = Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day);
+  const diffDays = Math.round((startDay - nowDay) / 86400000);
+  if (diffDays <= 0) return { text: "今天出发", tone: "amber" };
+  if (diffDays === 1) return { text: "明天", tone: "amber" };
+  if (diffDays <= 30) return { text: `${diffDays} 天后`, tone: "subtle" };
+  return null;
+}
+
 /** Split an ISO instant into the `YYYY-MM-DD` and `HH:mm` inputs of a form. */
 export function localDateTimeInput(iso: string, timezone: string): { date: string; time: string } {
   const parts = partsIn(iso, timezone);
