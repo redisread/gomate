@@ -5,7 +5,6 @@ import type { WebSession } from "../app/api";
 import { ME_COPY } from "../core/messages";
 import type { AppearanceMode } from "../appearance/appearance";
 import type { RouteInput } from "../navigation/routes";
-import { TABS } from "../navigation/tabs";
 import type { MeStore } from "../stores";
 import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
@@ -109,52 +108,54 @@ export function createMeViews(props: MeScreenProps) {
           class={`${wide ? "absolute inset-x-0 top-0 h-32" : "absolute inset-x-0 top-0 h-28"} bg-(--amber-soft) opacity-70`}
         />
         <View class="relative gap-5">
-          <View class="flex-row items-center gap-3">
-            <UserAvatar
-              userId={profile?.user_id ?? session()?.id ?? null}
-              avatarUrl={accountAvatarUrl(profile, session()?.image)}
-              name={name}
-              initial={accountInitial()}
-              sizeClass={wide ? "h-20 w-20" : "h-16 w-16"}
-              textClass={
-                wide
-                  ? "text-3xl font-bold text-primary-foreground"
-                  : "text-2xl font-bold text-primary-foreground"
-              }
-              tone="self"
-            />
-            <View class="min-w-0 flex-1 gap-1">
-              <Text
-                testID="me-nickname"
-                role="header"
-                accessibilityLevel={1}
-                class={
+          <View class={wide ? "flex-col items-start gap-3" : "flex-row items-center gap-3"}>
+            <View class="flex-row items-center gap-3">
+              <UserAvatar
+                userId={profile?.user_id ?? session()?.id ?? null}
+                avatarUrl={accountAvatarUrl(profile, session()?.image)}
+                name={name}
+                initial={accountInitial()}
+                sizeClass={wide ? "h-20 w-20" : "h-16 w-16"}
+                textClass={
                   wide
-                    ? "text-[26px] font-extrabold leading-tight tracking-tight text-foreground"
-                    : "text-xl font-extrabold leading-tight tracking-tight text-foreground"
+                    ? "text-3xl font-bold text-primary-foreground"
+                    : "text-2xl font-bold text-primary-foreground"
                 }
-              >
-                {name}
-              </Text>
-              <Text class="text-sm font-medium text-(--ink-2)">{cityName()}</Text>
+                tone="self"
+              />
+              <View class="min-w-0 flex-1 gap-1">
+                <Text
+                  testID="me-nickname"
+                  role="header"
+                  accessibilityLevel={1}
+                  class={
+                    wide
+                      ? "text-[26px] font-extrabold leading-tight tracking-tight text-foreground"
+                      : "text-xl font-extrabold leading-tight tracking-tight text-foreground"
+                  }
+                >
+                  {name}
+                </Text>
+              </View>
+              <If when={!wide}>{editButton}</If>
             </View>
-            {editButton}
-          </View>
-          <View
-            testID="me-city-row"
-            role="button"
-            onPress={openCityDialog}
-            class="min-h-11 flex-row items-center gap-2.5 self-start rounded-(--radius-chip) border border-(--amber-border) bg-card px-3.5 py-2 active:bg-(--amber-soft)"
-          >
-            <PinIcon />
-            <Text class="text-xs font-semibold text-muted-foreground">{ME_COPY.cityLabel}</Text>
-            <Text testID="me-city-value" class="text-sm font-semibold text-(--ink-2)">
-              {`${cityName()} ▾`}
+            <View
+              testID="me-city-row"
+              role="button"
+              onPress={openCityDialog}
+              class="min-h-11 flex-row items-center gap-2.5 self-start rounded-(--radius-chip) border border-(--amber-border) bg-card px-3.5 py-2 active:bg-(--amber-soft)"
+            >
+              <PinIcon />
+              <Text class="text-xs font-semibold text-muted-foreground">{ME_COPY.cityLabel}</Text>
+              <Text testID="me-city-value" class="text-sm font-semibold text-(--ink-2)">
+                {`${cityName()} ▾`}
+              </Text>
+            </View>
+            <Text testID="me-bio" class="max-w-[680px] text-sm leading-[1.6] text-muted-foreground">
+              {bio}
             </Text>
+            <If when={wide}>{editButton}</If>
           </View>
-          <Text testID="me-bio" class="max-w-[680px] text-sm leading-[1.6] text-muted-foreground">
-            {bio}
-          </Text>
         </View>
       </View>
     );
@@ -259,7 +260,6 @@ export function createMeViews(props: MeScreenProps) {
             testID="me-appearance-mode-picker"
             class="gap-2 border-t border-(--line-2) px-4 py-3.5"
           >
-            <Text class="text-xs font-semibold text-muted-foreground">{ME_COPY.settingsHint}</Text>
             <View
               testID="me-appearance-mode-group"
               role="radiogroup"
@@ -336,23 +336,15 @@ export function createMeViews(props: MeScreenProps) {
   function meQuickRoutes() {
     const quickRoutes = [
       {
-        key: "discover",
-        label: TABS[0]?.label ?? "发现",
-        route: { name: "discover", cityId: null, type: null, tagIds: [] } as RouteInput,
-      },
-      {
-        key: "places",
-        label: TABS[1]?.label ?? "地点",
-        route: { name: "places", cityId: null } as RouteInput,
-      },
-      {
         key: "trips",
-        label: TABS[2]?.label ?? "行程",
+        label: "我的行程",
+        hint: "已参与与待确认",
         route: { name: "trips" } as RouteInput,
       },
       {
         key: "messages",
-        label: TABS[3]?.label ?? "消息",
+        label: "消息中心",
+        hint: "群聊与通知",
         route: { name: "messages" } as RouteInput,
       },
     ];
@@ -375,12 +367,10 @@ export function createMeViews(props: MeScreenProps) {
                       : "min-h-[72px] w-[48%] flex-none flex-row items-center gap-2.5 rounded-(--radius-card) border border-border bg-card px-3 py-3 shadow-card active:bg-(--amber-soft)"
                   }
                 >
-                  <View class="h-10 w-10 flex-none items-center justify-center rounded-(--radius-field) bg-(--amber-soft)">
-                    <Text class="text-base font-extrabold text-(--amber-ink)">
-                      {item.label.slice(0, 1)}
-                    </Text>
+                  <View class="min-w-0 flex-1 gap-0.5">
+                    <Text class="text-sm font-bold text-foreground">{item.label}</Text>
+                    <Text class="text-xs text-muted-foreground">{item.hint}</Text>
                   </View>
-                  <Text class="min-w-0 flex-1 text-sm font-bold text-foreground">{item.label}</Text>
                   <Text class="text-xl leading-none text-muted-foreground">›</Text>
                 </View>
               );
