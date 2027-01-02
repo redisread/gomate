@@ -3,12 +3,7 @@ import { ActivityDetailContent } from "./ActivityDetailScreen";
 import { AppearancePage } from "../appearance/AppearancePage";
 import type { DraftError } from "../core/activity-form";
 import type { ActivityDraft } from "../core/activity-form";
-import type {
-  AppearanceMode,
-  AppearancePreference,
-  AppearanceThemeId,
-  ResolvedAppearance,
-} from "../appearance/appearance";
+import type { AppearanceMode, AppearancePreference } from "../appearance/appearance";
 import type { WebSession } from "../app/api";
 import { ACTION_COPY } from "../core/messages";
 import type { PlaceFilterState } from "../places/place-filters";
@@ -38,11 +33,10 @@ import { NoticeDetail, NoticesList } from "./NoticesScreen";
 import { PlaceDetail, PlacesList } from "./PlacesScreen";
 import type { Accessor, SignalBox } from "./access";
 import type { MapLauncherHost } from "../places/map-launcher";
-import { screenSnowCap, type SnowDecorationProps } from "./decorations";
 
 type ViewElement = ReturnType<typeof View>;
 
-interface PageContentScreenWiring extends SnowDecorationProps {
+interface PageContentScreenWiring {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
@@ -61,11 +55,8 @@ interface PageContentScreenWiring extends SnowDecorationProps {
   tags: Accessor<Tag[]>;
   typePulse: ReturnType<typeof import("nsh").createAnimatedValue>;
   effectiveScheme: Accessor<"light" | "dark">;
-  appearanceResolved: Accessor<ResolvedAppearance>;
   appearancePref: Accessor<AppearancePreference>;
   appearanceSyncError: Accessor<string | null>;
-  setFestiveDecorations: (enabled: boolean) => void;
-  setThemePreference: (theme: AppearanceThemeId) => void;
   setModePreference: (mode: AppearanceMode) => void;
   notices: Accessor<Notice[]>;
   noticesFilter: SignalBox<"all" | "unread">;
@@ -166,7 +157,7 @@ interface PageContentScreenWiring extends SnowDecorationProps {
   reloadEdit: () => Promise<void>;
 }
 
-export interface PageContentScreenProps extends SnowDecorationProps {
+export interface PageContentScreenProps {
   common: Pick<
     PageContentScreenWiring,
     | "route"
@@ -185,14 +176,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   catalog: Pick<PageContentScreenWiring, "tags">;
   appearance: Pick<
     PageContentScreenWiring,
-    | "typePulse"
-    | "effectiveScheme"
-    | "appearanceResolved"
-    | "appearancePref"
-    | "appearanceSyncError"
-    | "setFestiveDecorations"
-    | "setThemePreference"
-    | "setModePreference"
+    "typePulse" | "effectiveScheme" | "appearancePref" | "appearanceSyncError" | "setModePreference"
   >;
   messagesScreenProps: MessagesScreenProps;
   meScreenProps: MeScreenProps;
@@ -303,11 +287,8 @@ export function pageContent(props: PageContentScreenProps) {
   const tags = () => catalog.tags();
   const typePulse = appearance.typePulse;
   const effectiveScheme = () => appearance.effectiveScheme();
-  const appearanceResolved = () => appearance.appearanceResolved();
   const appearancePref = () => appearance.appearancePref();
   const appearanceSyncError = () => appearance.appearanceSyncError();
-  const setFestiveDecorations = (enabled: boolean) => appearance.setFestiveDecorations(enabled);
-  const setThemePreference = (theme: AppearanceThemeId) => appearance.setThemePreference(theme);
   const setModePreference = (mode: AppearanceMode) => appearance.setModePreference(mode);
   const notices = () => noticesStore.notices();
   const noticesFilter = noticesStore.noticesFilter;
@@ -410,8 +391,6 @@ export function pageContent(props: PageContentScreenProps) {
   const nextEditStep = () => edit.nextEditStep();
   const submitEdit = () => edit.submitEdit();
   const reloadEdit = () => edit.reloadEdit();
-  const snowCap = (testID: string, thickness = 9, mounds: 2 | 3 | 4 = 2) =>
-    screenSnowCap(props.hasDecoration, testID, thickness, mounds);
 
   const cur = route();
   const noticesListView = (
@@ -465,7 +444,6 @@ export function pageContent(props: PageContentScreenProps) {
       tags={tags}
       filterState={discoverFilterState}
       typePulse={typePulse}
-      decorations={() => appearanceResolved().decorations}
       onRetry={() => {
         void loadDiscover(true);
       }}
@@ -498,7 +476,6 @@ export function pageContent(props: PageContentScreenProps) {
       selectedId={selectedPlaceId}
       compact={places.desktop}
       tags={tags}
-      decorations={() => appearanceResolved().decorations}
       searchFocused={placesSearchFocused}
       searchInput={placesSearchInput}
       typePulse={typePulse}
@@ -623,13 +600,11 @@ export function pageContent(props: PageContentScreenProps) {
             class="w-[380px] border-r border-border"
             style={{ position: "relative" }}
           >
-            {snowCap("festive-snow-cap-discover-list", 8, 2)}
             <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-5">
               <View class="w-full gap-4">{discoverListView}</View>
             </Scroll>
           </View>
           <View testID="discover-detail-pane" class="flex-1" style={{ position: "relative" }}>
-            {snowCap("festive-snow-cap-discover-detail", 8, 2)}
             <Scroll testID="discover-detail-scroll" class="flex-1" contentClass="p-5">
               <View class="w-full max-w-[560px] self-center gap-4">
                 <If when={selectedActivityId() === null}>
@@ -673,7 +648,6 @@ export function pageContent(props: PageContentScreenProps) {
             }
             style={{ position: "relative" }}
           >
-            {snowCap("festive-snow-cap-places-list", 8, 2)}
             <Scroll
               testID="places-list-scroll"
               class="flex-1"
@@ -683,7 +657,6 @@ export function pageContent(props: PageContentScreenProps) {
             </Scroll>
           </View>
           <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
-            {snowCap("festive-snow-cap-places-detail", 8, 2)}
             <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
               <View
                 class={
@@ -807,13 +780,11 @@ export function pageContent(props: PageContentScreenProps) {
             class="w-[380px] border-r border-border"
             style={{ position: "relative" }}
           >
-            {snowCap("festive-snow-cap-messages-list", 8, 2)}
             <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
               <View class="w-full gap-4">{messagesListContent(messagesScreenProps)}</View>
             </Scroll>
           </View>
           <View testID="messages-detail-pane" class="flex-1" style={{ position: "relative" }}>
-            {snowCap("festive-snow-cap-messages-detail", 8, 2)}
             <Scroll testID="conversation-wide-scroll" class="flex-1" contentClass="p-5">
               <View class="w-full max-w-[560px] self-center gap-4">
                 <If when={cur.name !== "conversation"}>
@@ -863,13 +834,11 @@ export function pageContent(props: PageContentScreenProps) {
             class="w-[380px] border-r border-border"
             style={{ position: "relative" }}
           >
-            {snowCap("festive-snow-cap-messages-list", 8, 2)}
             <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
               <View class="w-full gap-4">{messagesListContent(messagesScreenProps)}</View>
             </Scroll>
           </View>
           <View testID="notices-detail-pane" class="flex-1" style={{ position: "relative" }}>
-            {snowCap("festive-snow-cap-notices-detail", 8, 2)}
             <Scroll
               testID={cur.name === "notice" ? "notice-wide-scroll" : "notices-wide-scroll"}
               class="flex-1"
@@ -926,14 +895,9 @@ export function pageContent(props: PageContentScreenProps) {
     return (
       <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
         <AppearancePage
-          campaign={appearanceResolved().campaign}
-          festiveOn={appearancePref().festive_decorations}
-          theme={appearancePref().theme}
           mode={appearancePref().mode}
           syncError={appearanceSyncError()}
           onBack={() => goBack({ name: "me" })}
-          onToggleFestive={setFestiveDecorations}
-          onSelectTheme={setThemePreference}
           onSelectMode={setModePreference}
         />
       </Scroll>

@@ -50,9 +50,6 @@
           "appearance": {
             "additionalProperties": false,
             "properties": {
-              "festive_decorations": {
-                "type": "boolean"
-              },
               "mode": {
                 "enum": [
                   "system",
@@ -60,21 +57,10 @@
                   "dark"
                 ],
                 "type": "string"
-              },
-              "theme": {
-                "enum": [
-                  "warm",
-                  "forest",
-                  "sea",
-                  "sakura"
-                ],
-                "type": "string"
               }
             },
             "required": [
-              "theme",
-              "mode",
-              "festive_decorations"
+              "mode"
             ],
             "type": "object"
           },

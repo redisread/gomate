@@ -12,7 +12,7 @@ import type { ActivityDetail, ActivityMember, ActivityViewer } from "@gomate/app
 
 const ACTIVITY_ID = "act-1";
 const ORIGIN = "https://gomate.test";
-// Not about appearance: pin the campaign clock outside the Christmas window.
+// Keep the test clock stable for deterministic rendering.
 const OFF_CAMPAIGN_NOW = Date.parse("2026-06-01T04:00:00.000Z");
 const SHOT_DIR = ".nsh/web-screenshots";
 

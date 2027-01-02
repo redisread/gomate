@@ -39,10 +39,8 @@ const ME = {
   role: "user",
   status: "active",
   created_at: "2026-12-19T08:00:00.000Z",
-  appearance: { theme: "warm", mode: "system", festive_decorations: true },
+  appearance: { mode: "system" },
 };
-
-const CHRISTMAS_TIME = Date.parse("2026-12-25T04:00:00.000Z"); // Beijing 12:00
 
 const LOCATION_1 = {
   id: "loc-1",
@@ -363,61 +361,4 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.press("id:confirm-cancel");
   await app.waitFor("id:me-content");
   expect(app.shows("id:confirm-dialog")).toBe(false);
-}, 120_000);
-
-// Task #58: Christmas campaign. The fixture pins the wall clock so the real
-// simulator and the headless engine both render the festive skin.
-test("christmas guest home: decorations render and snow does not block the sign-in button", async () => {
-  const app = await openShowcase("guest", CHRISTMAS_TIME);
-  await app.waitFor("id:guest-login");
-  await app.waitFor("id:festive-snow-cap-topbar-narrow");
-  await app.waitFor("id:appearance-snow");
-  expect(app.shows("id:festive-tree")).toBe(true);
-  expect(app.shows("id:festive-hat-logo")).toBe(true);
-  expect(app.shows("id:guest-footer")).toBe(false);
-  await capture(app, "08-christmas-guest.png");
-
-  // Tapping the top-bar button under the full-screen snow layer proves
-  // pointer-events: none reaches the native view.
-  await app.press("id:guest-login");
-  await app.waitFor("id:login-page");
-  await app.waitFor("id:festive-tree");
-  await capture(app, "09-christmas-login.png");
-}, 120_000);
-
-test("christmas signed-in flow: discover, me hat, appearance page toggle and back", async () => {
-  const app = await openShowcase("signedIn", CHRISTMAS_TIME);
-  const headless = isHeadless(app);
-  await app.waitFor("id:app-shell");
-  await app.waitFor("id:discover-summary");
-  await app.waitFor("id:appearance-snow");
-  expect(app.shows("id:festive-tree")).toBe(true);
-  expect(app.shows("id:festive-hat-logo")).toBe(true);
-  await capture(app, "10-christmas-discover.png");
-
-  // The card sits under the snow overlay; pressing it must reach discover.
-  await app.press("id:activity-card-act-1");
-  await app.waitFor("id:activity-title");
-  await app.press("id:activity-back");
-  await app.waitFor("id:discover-summary");
-
-  await pressTab(app, "me", headless);
-  await app.waitFor("id:me-account-card");
-  await app.waitFor("id:festive-hat-avatar");
-  await capture(app, "11-christmas-me.png");
-
-  await app.press("id:me-settings-row");
-  await app.waitFor("id:appearance-page");
-  expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-25 23:59");
-  expect(app.texts()).toContain("已开启");
-  await capture(app, "12-christmas-appearance.png");
-
-  await app.press("id:appearance-festive-toggle");
-  await app.waitUntil(() => !app.shows("id:appearance-snow"));
-  expect(app.texts()).toContain("已关闭");
-  await capture(app, "13-christmas-off.png");
-
-  await app.press("id:appearance-back");
-  await app.waitFor("id:me-account-card");
-  expect(app.shows("id:festive-hat-avatar")).toBe(false);
 }, 120_000);

@@ -5,8 +5,6 @@
 
 import { Text, View, type Motion, type ViewRef, type ViewStyle } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { SnowCap } from "../appearance/festive";
 import {
   PlaceCover,
   warmActivePrimary as ACTIVE_PRIMARY,
@@ -270,7 +268,6 @@ export interface GuestResultCardProps {
   cityName: () => string;
   drawnK: () => number;
   drawDisabled: () => boolean;
-  hasDecoration: (decoration: FestiveDecoration) => boolean;
   motionStyle: Motion["style"];
   setAgainRef: (node: ViewRef | null) => void;
   onDraw: () => void;
@@ -539,9 +536,6 @@ export function GuestResultCard(props: GuestResultCardProps) {
               </View>
             </View>
           </View>
-          <If when={props.hasDecoration("snow")}>
-            <SnowCap testID="festive-snow-cap-result" thickness={10} mounds={3} />
-          </If>
         </View>
       </View>
       <Text

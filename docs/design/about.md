@@ -13,7 +13,7 @@
 
 ## 2. 页面结构
 
-根节点 `testID="about-page"`：固定顶栏 + `Scroll testID="about-scroll"`（`flex: 1`，页脚在 scroll 内）+ 圣诞 `SnowDrift testID="festive-snow-drift-about"`（绝对定位页面底部，`height={26}`，同首页 `festive-snow-drift-guest`）。
+根节点 `testID="about-page"`：固定顶栏 + `Scroll testID="about-scroll"`（`flex: 1`，页脚在 scroll 内）。
 
 ### 2.1 顶栏
 
@@ -85,7 +85,7 @@
 
 Web 在版权下方显示当前 HTML 携带的版本和提交号前 8 位，例如 `Web 0.1.0 · 1234abcd`（`about-web-version`，12 `muted`）。由浏览器宿主读取，无网络请求。旧页面无标记时和原生端均隐藏这一行。
 
-顶部 1px `line` 分隔线；距上内容宽 56 / 窄 44，内边距上宽 20 / 窄 18、下宽 44 / 窄 40；横向 space-between、垂直居中。左 `© 2026 GoMate 版权所有`（`about-footer-copy`，12.5 `muted`，字距 0.2）；右文字按钮「回到顶部 ↑」（`about-back-to-top`，13/700 `amberInk` 下划线 + 14 上箭头，minHeight 44，role button）。不放首页页脚那套品牌 / 标语 / 关于我们 / 节日开关。
+顶部 1px `line` 分隔线；距上内容宽 56 / 窄 44，内边距上宽 20 / 窄 18、下宽 44 / 窄 40；横向 space-between、垂直居中。左 `© 2026 GoMate 版权所有`（`about-footer-copy`，12.5 `muted`，字距 0.2）；右文字按钮「回到顶部 ↑」（`about-back-to-top`，13/700 `amberInk` 下划线 + 14 上箭头，minHeight 44，role button）。不放首页页脚那套品牌 / 标语 / 关于我们操作。
 
 ## 3. 交互与无障碍
 
@@ -95,14 +95,13 @@ Web 在版权下方显示当前 HTML 携带的版本和提交号前 8 位，例�
 - 语义：H1 为全页唯一一级标题（`about-hero-title`），段标题 h2，卡片 / 提示条标题 h3。
 - 图标：全部用 `View` + `IconBar` 内联线条绘制（2px 圆头），不引入图片资源或新依赖。
 
-## 4. 主题与圣诞皮肤
+## 4. 主题
 
-- 颜色全部来自 `guestColorsForTheme(theme, side)` palette token（`bg` / `bgSoft` / `card` / `ink` / `ink2` / `muted` / `line` / `line2` / `amber` / `amberText` / `amberDeep` / `amberSoft` / `amberBorder` / `amberInk` / `green` / `greenSoft`），不新增硬编码色值；4 套主题（warm / forest / sea / sakura）× 浅/深自动适配。绿色图标边框用 `hexToRgba(C().green, 0.2)` 由 palette 派生。
-- 圣诞活动期：页面底部渲染 `SnowDrift`（`festive-snow-drift-about`，`height={26}`），页脚底部留白 40px 确保版权行与回到顶部不被雪堆遮挡；about 页不显示节日开关。品牌圆标不加圣诞帽 / 雪堆（与设计稿一致）。
+- 颜色全部来自 `guestColorsForTheme("warm", side)` 的暖色 token。浅色与深色使用同一套品牌语义色，页面只响应系统、浅色和深色模式。
 
 ## 5. 验收点
 
-- 宽 1280 / 窄 390 × 浅/深 + 圣诞皮肤截图对照设计稿；无横向溢出、无 console 错误。
+- 宽 1280 / 窄 390 × 浅/深截图对照设计稿；无横向溢出、无 console 错误。
 - 宽屏游客首页页脚点「关于我们 →」进入 `/about`，地址为 `/about`；about 页点「返回首页」/ 品牌回首页；点登录 / 注册进入登录页；直链 / 刷新 `/about` 正常；已登录访问 about 不显示登录 / 注册，返回后进入已登录外壳。
 - 窄屏首页页脚没有「关于我们 →」；窄屏直接打开 `/about` 布局正常（顶栏只有返回 + 登录主胶囊）。
 - 点邮件按钮打开 `mailto:hi@gomate.live`；点「回到顶部」滚回顶部（含 reduced-motion 分支）。

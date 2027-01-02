@@ -1,7 +1,6 @@
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
 import type { WebSession } from "../app/api";
-import { ChristmasTree } from "../appearance/festive";
 import { activityListTime } from "../core/format";
 import type { OutboxAskHostItem, OutboxItem, OutboxMessageItem } from "../local-store";
 import {
@@ -16,9 +15,8 @@ import type { ActivityDetail, Conversation } from "../core/types";
 import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
 import type { MessagingStore } from "../stores/messaging";
-import type { SnowDecorationProps } from "./decorations";
 
-export interface MessagesScreenProps extends SnowDecorationProps {
+export interface MessagesScreenProps {
   navigation: {
     route: Accessor<Route>;
     narrow: Accessor<boolean>;
@@ -82,7 +80,6 @@ export function createMessagesViews(props: MessagesScreenProps) {
     directAwaitingReply,
     canCompose,
   } = messaging;
-  const hasDecoration = props.hasDecoration;
 
   function conversationTitle(conv: Conversation): string {
     if (conv.kind === "activity_group") {
@@ -184,9 +181,6 @@ export function createMessagesViews(props: MessagesScreenProps) {
             testID="messages-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <If when={hasDecoration("tree")}>
-              <ChristmasTree testID="festive-tree" size={30} />
-            </If>
             <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.conversationsEmptyTitle}
             </Text>

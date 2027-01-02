@@ -1,8 +1,6 @@
 import { Text, View } from "nsh";
 import { BrandMark } from "../appearance/warm-ui";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 import type { Accessor } from "./access";
-import { screenSnowCap } from "./decorations";
 
 const prompts = {
   trips: {
@@ -22,7 +20,6 @@ type GuestPromptKind = keyof typeof prompts | "me";
 export function GuestTabPrompt(props: {
   kind: GuestPromptKind;
   cityName?: Accessor<string>;
-  hasDecoration?: (decoration: FestiveDecoration) => boolean;
   onLogin: () => void;
   onDiscover: () => void;
   onOpenCityDialog?: () => void;
@@ -38,7 +35,6 @@ export function GuestTabPrompt(props: {
           class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           style={{ position: "relative" }}
         >
-          {screenSnowCap(props.hasDecoration ?? (() => false), "festive-snow-cap-me-header", 9, 3)}
           <View class="flex-row items-center gap-3">
             <View class="h-14 w-14 flex-none items-center justify-center rounded-full bg-(--amber-soft)">
               <BrandMark size={32} />

@@ -139,7 +139,7 @@ test("JSON preferences tolerate corrupt values and failed serialization", () => 
 
 test("clearUserPreferences removes user-scoped keys but keeps device preferences", () => {
   const storage = memoryStorage({
-    "gm:appearance": JSON.stringify({ theme: "sea", mode: "dark", festive_decorations: false }),
+    "gm:appearance": JSON.stringify({ mode: "dark" }),
     "gm:city-id": "city-sz",
     "gm:cache:cities:v1": '{"schemaVersion":1}',
     "gm:guest-recent-places": '["loc-1"]',
@@ -154,28 +154,14 @@ test("clearUserPreferences removes user-scoped keys but keeps device preferences
   expect(() => clearUserPreferences({ storage: brokenStorage })).not.toThrow();
 });
 
-test("appearance preference keeps its legacy gm:appearance format and fallback", () => {
+test("appearance preference normalizes its legacy gm:appearance storage", () => {
   const legacy = memoryStorage({
-    [APPEARANCE_STORAGE_KEY]: JSON.stringify({
-      theme: "forest",
-      mode: "dark",
-      festive_decorations: false,
-    }),
+    [APPEARANCE_STORAGE_KEY]: JSON.stringify({ old_key: true, mode: "dark" }),
   });
-  expect(readCachedAppearance(legacy)).toEqual({
-    theme: "forest",
-    mode: "dark",
-    festive_decorations: false,
-  });
-  const next: AppearancePreference = {
-    theme: "sakura",
-    mode: "light",
-    festive_decorations: true,
-  };
+  expect(readCachedAppearance(legacy)).toEqual({ mode: "dark" });
+  const next: AppearancePreference = { mode: "light" };
   writeCachedAppearance(next, legacy);
-  expect(legacy.data[APPEARANCE_STORAGE_KEY]).toBe(
-    JSON.stringify({ theme: "sakura", mode: "light", festive_decorations: true }),
-  );
+  expect(legacy.data[APPEARANCE_STORAGE_KEY]).toBe(JSON.stringify({ mode: "light" }));
   expect(readCachedAppearance(brokenStorage)).toEqual(DEFAULT_APPEARANCE);
   expect(() => writeCachedAppearance(next, brokenStorage)).not.toThrow();
   expect(() => persistCachedAppearance(next)).not.toThrow();

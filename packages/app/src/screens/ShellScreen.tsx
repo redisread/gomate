@@ -3,21 +3,15 @@ import type { PanActivation } from "nsh";
 import type { TouchProps } from "nsh";
 import { Icon, isAvailable, TabBar } from "nsh/mobile";
 import type { TabBarItem } from "nsh/mobile";
-import {
-  guestColorsForTheme,
-  type AppearancePreference,
-  type ResolvedAppearance,
-} from "../appearance/appearance";
+import { guestColorsForTheme, type ResolvedAppearance } from "../appearance/appearance";
 import type { WebSession } from "../app/api";
 import { accountAvatarUrl } from "../profile/avatar";
 import { AboutPage } from "./AboutPage";
 import { GuestHome } from "../guest-home/GuestHome";
-import { ChristmasTree, SnowCap, SnowDrift } from "../appearance/festive";
 import type { Route } from "../navigation/routes";
 import type { ActivityPublic, LocationPublic, Me, Unread } from "../core/types";
 import { BrandMark, UserAvatar } from "../appearance/warm-ui";
 import type { Accessor, SignalBox } from "./access";
-import type { SnowDecorationProps } from "./decorations";
 import {
   isTabRootRoute,
   messagesBadge,
@@ -31,7 +25,7 @@ import type { AppearanceStore, MeStore, PlacesStore } from "../stores";
 type ViewElement = ReturnType<typeof View>;
 type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
 
-interface ShellScreenWiring extends SnowDecorationProps {
+interface ShellScreenWiring {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
@@ -59,8 +53,6 @@ interface ShellScreenWiring extends SnowDecorationProps {
   profileEditPage: () => ViewElement;
   appearanceResolved: Accessor<ResolvedAppearance>;
   effectiveScheme: Accessor<"light" | "dark">;
-  appearancePref: Accessor<AppearancePreference>;
-  onSetFestiveDecorations: (enabled: boolean) => void;
   guestCityName: Accessor<string>;
   guestPlaces: Accessor<LocationPublic[]>;
   guestPlacesLoading: Accessor<boolean>;
@@ -79,7 +71,7 @@ interface ShellScreenWiring extends SnowDecorationProps {
   onDrawGuestPlace: () => void;
 }
 
-export interface ShellScreenProps extends SnowDecorationProps {
+export interface ShellScreenProps {
   ui: Pick<
     ShellScreenWiring,
     | "route"
@@ -112,7 +104,6 @@ export interface ShellScreenProps extends SnowDecorationProps {
   >;
   appearance: {
     store: AppearanceStore;
-    onSetFestiveDecorations: (enabled: boolean) => void;
   };
   slots: Pick<ShellScreenWiring, "pageContent" | "renderDialogs" | "profileEditPage">;
   guest: {
@@ -158,7 +149,6 @@ function createShellViews(props: ShellScreenProps) {
   const selectedTab = () => layout.selectedTab();
   const pressTab = (key: TabKey) => layout.pressTab(key);
   const unreadTotal = () => (session() === null ? 0 : layout.unread().total);
-  const hasDecoration = props.hasDecoration;
   const cityName = () => ui.cityName();
   const openCityDialog = () => ui.openCityDialog();
   const navigate = ui.navigate;
@@ -171,8 +161,6 @@ function createShellViews(props: ShellScreenProps) {
   const profileEditPage = () => slots.profileEditPage();
   const appearanceResolved = () => appearance.store.appearanceResolved();
   const effectiveScheme = () => appearance.store.effectiveScheme();
-  const appearancePref = () => appearance.store.appearancePref();
-  const setFestiveDecorations = (enabled: boolean) => appearance.onSetFestiveDecorations(enabled);
   const guestCityName = () => guest.guestCityName();
   const guestPlaces = () => guest.store.guestPlaces();
   const guestPlacesLoading = () => guest.store.guestPlacesLoading();
@@ -259,15 +247,6 @@ function createShellViews(props: ShellScreenProps) {
     );
   }
 
-  function wideSplitRoute(): boolean {
-    const cur = route();
-    if (narrow()) return false;
-    if (cur.name === "discover" || cur.name === "places") return true;
-    if ((cur.name === "messages" || cur.name === "conversation") && session() !== null) return true;
-    if ((cur.name === "notices" || cur.name === "notice") && session() !== null) return true;
-    return false;
-  }
-
   function renderHomeEntry(testID: string) {
     return (
       <View
@@ -277,7 +256,7 @@ function createShellViews(props: ShellScreenProps) {
         onPress={goHome}
         class="min-h-11 min-w-11 flex-row items-center gap-2 rounded-(--radius-chip) px-1.5 active:bg-(--amber-soft) focus:ring-2 focus:ring-(--ring)"
       >
-        <BrandMark size={24} hat={hasDecoration("santa_hat")} />
+        <BrandMark size={24} />
         <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
       </View>
     );
@@ -332,13 +311,6 @@ function createShellViews(props: ShellScreenProps) {
                     </If>
                     <View class="flex-row items-center gap-2">
                       {renderHomeEntry("home-entry-narrow")}
-                      <If
-                        when={
-                          hasDecoration("tree") && (!mobileGuest() || windowSize().width >= 375)
-                        }
-                      >
-                        <ChristmasTree testID="festive-tree" size={24} />
-                      </If>
                     </View>
                     <If when={mobileGuest()}>
                       <View class="flex-1" />
@@ -360,19 +332,8 @@ function createShellViews(props: ShellScreenProps) {
                         </Text>
                       </View>
                     </If>
-                    <If when={hasDecoration("snow")}>
-                      <SnowCap
-                        testID="festive-snow-cap-topbar-narrow"
-                        placement="bottom"
-                        thickness={11}
-                        mounds={4}
-                      />
-                    </If>
                   </View>
                   <View class="flex-1" style={{ position: "relative" }}>
-                    <If when={hasDecoration("snow")}>
-                      <SnowCap testID="festive-snow-cap-page-narrow" thickness={8} mounds={2} />
-                    </If>
                     {pageContent()}
                   </View>
                 </View>
@@ -397,9 +358,6 @@ function createShellViews(props: ShellScreenProps) {
                   class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
                   style={{ position: "relative" }}
                 >
-                  <If when={hasDecoration("snow")}>
-                    <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
-                  </If>
                   {renderTabItems(true)}
                 </View>
               </If>
@@ -413,12 +371,7 @@ function createShellViews(props: ShellScreenProps) {
               class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
               style={{ position: "relative" }}
             >
-              <View class="flex-row items-center gap-2">
-                {renderHomeEntry("home-entry-wide")}
-                <If when={hasDecoration("tree")}>
-                  <ChristmasTree testID="festive-tree" size={24} />
-                </If>
-              </View>
+              <View class="flex-row items-center gap-2">{renderHomeEntry("home-entry-wide")}</View>
               <View
                 testID="city-switch"
                 role="button"
@@ -465,7 +418,6 @@ function createShellViews(props: ShellScreenProps) {
                       sizeClass="h-8 w-8"
                       textClass="text-sm font-bold text-primary-foreground"
                       tone="self"
-                      hat={hasDecoration("santa_hat")}
                     />
                     <Text
                       testID="account-nickname"
@@ -476,19 +428,8 @@ function createShellViews(props: ShellScreenProps) {
                   </View>
                 </If>
               </View>
-              <If when={hasDecoration("snow")}>
-                <SnowCap
-                  testID="festive-snow-cap-topbar-wide"
-                  placement="bottom"
-                  thickness={14}
-                  mounds={4}
-                />
-              </If>
             </View>
             <View testID="shell-main" class="flex-1" style={{ position: "relative" }}>
-              <If when={hasDecoration("snow") && !wideSplitRoute()}>
-                <SnowCap testID="festive-snow-cap-page-main" thickness={9} mounds={3} />
-              </If>
               {pageContent()}
             </View>
           </View>
@@ -538,7 +479,7 @@ function createShellViews(props: ShellScreenProps) {
           gap: 14,
         }}
       >
-        <BrandMark size={56} hat={hasDecoration("santa_hat")} />
+        <BrandMark size={56} />
         <Text
           style={{
             fontSize: 14,
@@ -585,12 +526,6 @@ function createShellViews(props: ShellScreenProps) {
           onOpenPlace={(id) => navigate({ name: "place", id })}
           onOpenActivity={(id) => navigate({ name: "activity", id })}
           colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
-          decorations={() => appearanceResolved().decorations}
-          festiveCampaign={() => appearanceResolved().campaign !== null}
-          festiveOn={() => appearancePref().festive_decorations}
-          onToggleFestive={() => {
-            setFestiveDecorations(!appearancePref().festive_decorations);
-          }}
         />
         {renderDialogs()}
       </View>
@@ -608,7 +543,6 @@ function createShellViews(props: ShellScreenProps) {
         }
         onLogin={() => openGuestLogin("sign-in")}
         onRegister={() => openGuestLogin("sign-up")}
-        hasSnow={() => hasDecoration("snow")}
       />
     );
   }

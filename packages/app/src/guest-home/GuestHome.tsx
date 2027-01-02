@@ -18,8 +18,6 @@ import {
   type ViewStyle,
 } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { SnowCap, SnowDrift } from "../appearance/festive";
 import {
   warmActivePrimary as ACTIVE_PRIMARY,
   warmFocusRing as FOCUS_RING,
@@ -68,20 +66,10 @@ export interface GuestHomeProps {
   onOpenActivity: (id: string) => void;
   /** Theme-derived palette (defaults to the warm GUEST_COLORS). */
   colors?: () => GuestColorPalette;
-  /** Active festive decorations; empty or absent means none. */
-  decorations?: () => readonly FestiveDecoration[];
-  /** Whether a festive campaign is active (shows the bottom toggle). */
-  festiveCampaign?: () => boolean;
-  /** Whether festive decorations are currently enabled. */
-  festiveOn?: () => boolean;
-  onToggleFestive?: () => void;
 }
 
 export function GuestHome(props: GuestHomeProps) {
   const C = (): GuestColorPalette => props.colors?.() ?? GUEST_COLORS;
-  const decorations = (): readonly FestiveDecoration[] => props.decorations?.() ?? [];
-  const hasDecoration = (decoration: FestiveDecoration): boolean =>
-    decorations().includes(decoration);
   const resultMotion = createMotion();
   const wantFocus = signal(false);
   let scrollRef: ScrollRef | null = null;
@@ -248,14 +236,6 @@ export function GuestHome(props: GuestHomeProps) {
           <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>
             {`周末号外 · ${props.cityName()}`}
           </Text>
-          <If when={hasDecoration("snow")}>
-            <SnowCap
-              testID="festive-snow-cap-hero"
-              thickness={5}
-              mounds={2}
-              style={{ left: 4, right: 4, top: -5 }}
-            />
-          </If>
         </View>
         <Text
           testID="guest-hero-title"
@@ -355,7 +335,6 @@ export function GuestHome(props: GuestHomeProps) {
       <GuestDrawPanel
         narrow={narrow}
         colors={C}
-        hasDecoration={hasDecoration}
         cityName={props.cityName}
         places={props.places}
         placesLoading={props.placesLoading}
@@ -686,9 +665,6 @@ export function GuestHome(props: GuestHomeProps) {
                   }
             }
           >
-            <If when={hasDecoration("snow")}>
-              <SnowCap testID="festive-snow-cap-places" thickness={9} mounds={3} />
-            </If>
             <Each of={placesForDisplay()} key={(entry) => entry.id}>
               {(entry, index) => {
                 const item = entry();
@@ -719,7 +695,6 @@ export function GuestHome(props: GuestHomeProps) {
         <GuestTopbar
           narrow={narrow}
           colors={C}
-          hasDecoration={hasDecoration}
           cityName={props.cityName}
           onOpenCity={props.onOpenCity}
           onLogin={props.onLogin}
@@ -764,7 +739,6 @@ export function GuestHome(props: GuestHomeProps) {
             <GuestJoinBanner
               narrow={narrow}
               colors={C}
-              hasDecoration={hasDecoration}
               onLogin={props.onLogin}
               onRegister={props.onRegister}
             />
@@ -773,9 +747,6 @@ export function GuestHome(props: GuestHomeProps) {
               colors={C}
               onAbout={props.onAbout}
               onScrollToTop={scrollToTop}
-              festiveCampaign={props.festiveCampaign}
-              festiveOn={props.festiveOn}
-              onToggleFestive={props.onToggleFestive}
             />
           </View>
         </Scroll>
@@ -787,9 +758,6 @@ export function GuestHome(props: GuestHomeProps) {
     <View testID="guest-home" style={{ position: "relative", flex: 1, backgroundColor: C().bg }}>
       <If when={props.narrow()}>{guestLayout(true)}</If>
       <If when={!props.narrow()}>{guestLayout(false)}</If>
-      <If when={hasDecoration("snow")}>
-        <SnowDrift testID="festive-snow-drift-guest" height={26} />
-      </If>
     </View>
   );
 }

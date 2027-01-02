@@ -758,7 +758,7 @@ test("me is a read-only profile and the narrow edit page validates, saves with a
   expect(app.texts()).toContain("linmo@example.com");
   expect(app.texts()).toContain("账号设置");
   expect(app.texts()).toContain("保持资料真实、可联系");
-  expect(app.texts()).toContain("外观与节日装饰");
+  expect(app.texts()).toContain("外观设置");
   expect(app.texts()).toContain("版本与产品说明");
   expect(app.shows("id:me-edit-profile")).toBe(true);
   expect(app.shows("id:profile-form")).toBe(false);

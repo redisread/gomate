@@ -405,7 +405,7 @@ function trpcNetwork(network: Net): Net {
                   gender: null,
                   role: "user",
                   status: "active",
-                  appearance: { theme: "warm", mode: "system", festive_decorations: true },
+                  appearance: { mode: "system" },
                   created_at: "2026-12-19T08:00:00.000Z",
                 },
               },
@@ -535,7 +535,7 @@ export function appearanceProfile(overrides: Record<string, unknown> = {}) {
     role: "member",
     status: "active",
     created_at: "2026-12-19T08:00:00.000Z",
-    appearance: { theme: "warm", mode: "system", festive_decorations: true },
+    appearance: { mode: "system" },
     ...overrides,
   };
 }

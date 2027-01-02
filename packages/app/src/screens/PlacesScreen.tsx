@@ -1,8 +1,6 @@
 import { openUrl, Scroll, signal, Text, token, View, WebView, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { discoverTypeEmoji } from "../places/discover-filters";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { ChristmasTree, SnowCap } from "../appearance/festive";
 import { ACTION_COPY, ACTIVITY_TYPES, PLACE_COPY, POSTER_COPY } from "../core/messages";
 import {
   commonDiscoverTags,
@@ -194,7 +192,6 @@ interface PlacesListProps {
   filterState: () => PlaceFilterState;
   selectedId: () => string | null;
   tags: () => Tag[];
-  decorations: () => readonly FestiveDecoration[];
   /** Desktop split view: compact rows and wrapping filters instead of cards. */
   compact: () => boolean;
   searchFocused: () => boolean;
@@ -603,9 +600,6 @@ export function PlacesList(props: PlacesListProps) {
             testID="places-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <If when={props.decorations().includes("tree")}>
-              <ChristmasTree testID="festive-tree" size={30} />
-            </If>
             <Text class="text-base font-bold text-foreground">这座城还在探路中</Text>
             <Text class="text-sm text-muted-foreground">等我们踩好点，新地点就会亮出来。</Text>
           </View>
@@ -651,7 +645,6 @@ interface PlacesTagSheetProps {
   narrow: () => boolean;
   tags: () => Tag[];
   draft: () => string[];
-  decorations: () => readonly FestiveDecoration[];
   onClose: () => void;
   onToggleDraft: (id: string) => void;
   onResetDraft: () => void;
@@ -659,14 +652,6 @@ interface PlacesTagSheetProps {
 }
 
 export function PlacesTagSheet(props: PlacesTagSheetProps) {
-  function dialogSnow() {
-    return (
-      <If when={props.decorations().includes("snow")}>
-        <SnowCap testID="festive-snow-cap-dialog" thickness={9} mounds={3} style={{ top: 0 }} />
-      </If>
-    );
-  }
-
   return (
     <Dialog
       testID="places-tag-sheet"
@@ -685,7 +670,6 @@ export function PlacesTagSheet(props: PlacesTagSheetProps) {
       backdropTestID="places-tag-sheet-backdrop"
       backdropClass="bg-(--overlay)"
     >
-      {dialogSnow()}
       <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
         <View class="flex-1 gap-1">
           <Text

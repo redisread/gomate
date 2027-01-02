@@ -6,11 +6,8 @@ import { apiOrigin } from "./api";
 import {
   type AppearanceMode,
   type AppearancePreference,
-  type AppearanceThemeId,
   type ResolvedAppearance,
 } from "../appearance/appearance";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { SnowLayer } from "../appearance/festive";
 import type { DraftAccessors } from "../screens/PublishEditScreen";
 import { routeToPath, type Route, type RouteInput } from "../navigation/routes";
 import {
@@ -130,10 +127,7 @@ export interface AppViewOptions {
     appearanceResolved: Accessor<ResolvedAppearance>;
     appearancePref: Accessor<AppearancePreference>;
     appearanceSyncError: Accessor<string | null>;
-    setFestiveDecorations: (enabled: boolean) => void;
-    setThemePreference: (theme: AppearanceThemeId) => void;
     setModePreference: (mode: AppearanceMode) => void;
-    hasDecoration: (decoration: FestiveDecoration) => boolean;
   };
   discover: {
     store: DiscoverStore;
@@ -245,10 +239,7 @@ export function renderAppViewFromController(input: AppViewCompositionOptions) {
       effectiveScheme: appearance.store.effectiveScheme,
       appearancePref: appearance.store.appearancePref,
       appearanceSyncError: appearance.store.appearanceSyncError,
-      setFestiveDecorations: appearance.store.setFestiveDecorations,
-      setThemePreference: appearance.store.setThemePreference,
       setModePreference: appearance.store.setModePreference,
-      hasDecoration: appearance.store.hasDecoration,
     },
     discover: {
       store: discover.store,
@@ -349,7 +340,6 @@ export function renderAppView(options: AppViewOptions) {
     guest,
   } = options;
 
-  const hasDecoration = appearance.hasDecoration;
   const protectedContent = (kind: "trips" | "messages" | "me", heading?: string): ViewElement => {
     if (session() === null) {
       if (mobileGuest() && route().name === kind) {
@@ -357,7 +347,6 @@ export function renderAppView(options: AppViewOptions) {
           <GuestTabPrompt
             kind={kind}
             cityName={cityName}
-            hasDecoration={appearance.hasDecoration}
             onLogin={() => guest.openGuestLogin("sign-in")}
             onDiscover={() => navigation.pressTab("discover")}
             onOpenCityDialog={kind === "me" ? meScreenProps.onOpenCityDialog : undefined}
@@ -398,7 +387,6 @@ export function renderAppView(options: AppViewOptions) {
       return (
         <TripsScreen
           trips={trips}
-          decorations={() => appearance.appearanceResolved().decorations}
           onNewActivity={() => navigation.navigate({ name: "publish" })}
           onOpenDiscover={() =>
             navigation.navigate({
@@ -420,7 +408,6 @@ export function renderAppView(options: AppViewOptions) {
     navigation: { route, narrow, navigate: navigation.navigate, goBack: navigation.goBack },
     identity: { session, currentCityId, accountNickname, activityCache: options.activityCache },
     messaging,
-    hasDecoration,
   };
 
   const draftAccessors: DraftAccessors = {
@@ -459,7 +446,6 @@ export function renderAppView(options: AppViewOptions) {
     cityName,
     avatarDefaultUrl: (seed) => defaultAvatarUrl(apiOrigin(), seed),
     navigate: navigation.navigate,
-    hasDecoration,
     onOpenProfileEdit: me.openProfileEdit,
     onOpenCityDialog: me.openCityDialog,
     onRequestSignOut: me.requestSignOut,
@@ -476,7 +462,6 @@ export function renderAppView(options: AppViewOptions) {
     profile: { meScreenProps, profileEditing: me.profileEditing },
     catalog: {
       tags: catalog.tags,
-      decorations: () => appearance.appearanceResolved().decorations,
       cityDialogOpen: catalog.cityDialogOpen,
       cityDraft: catalog.cityDraft,
       cities: catalog.cities,
@@ -511,7 +496,6 @@ export function renderAppView(options: AppViewOptions) {
     sharing,
     posterExportHost,
     messaging,
-    hasDecoration,
   };
 
   const pageContentProps: PageContentScreenProps = {
@@ -533,11 +517,8 @@ export function renderAppView(options: AppViewOptions) {
     appearance: {
       typePulse: appearance.typePulse,
       effectiveScheme: appearance.effectiveScheme,
-      appearanceResolved: appearance.appearanceResolved,
       appearancePref: appearance.appearancePref,
       appearanceSyncError: appearance.appearanceSyncError,
-      setFestiveDecorations: appearance.setFestiveDecorations,
-      setThemePreference: appearance.setThemePreference,
       setModePreference: appearance.setModePreference,
     },
     messagesScreenProps,
@@ -614,7 +595,6 @@ export function renderAppView(options: AppViewOptions) {
       submitEdit: activityForm.submitEdit,
       reloadEdit: activityForm.reloadEdit,
     },
-    hasDecoration,
   };
 
   const shellProps: ShellScreenProps = {
@@ -664,7 +644,6 @@ export function renderAppView(options: AppViewOptions) {
     },
     appearance: {
       store: appearance.store,
-      onSetFestiveDecorations: appearance.setFestiveDecorations,
     },
     slots: {
       pageContent: () => pageContent(pageContentProps),
@@ -680,7 +659,6 @@ export function renderAppView(options: AppViewOptions) {
       onLoadGuestActivities: guest.loadGuestActivities,
       onDrawGuestPlace: guest.drawGuestPlace,
     },
-    hasDecoration,
   };
 
   return (
@@ -702,7 +680,6 @@ export function renderAppView(options: AppViewOptions) {
               loginError={auth.loginError}
               loginBusy={auth.loginBusy}
               loginSummary={auth.loginSummary}
-              hasDecoration={hasDecoration}
               onSubmitLogin={() => void auth.submitLogin()}
               onBackToActivity={(nextPath) =>
                 navigation.navigate(navigation.loginBackTarget(nextPath))
@@ -715,7 +692,6 @@ export function renderAppView(options: AppViewOptions) {
         <VerifyEmailScreen
           phase={auth.verifyPhase}
           route={route}
-          hasDecoration={hasDecoration}
           onGoLogin={navigation.goToLogin}
           onRetryVerify={(token) => void auth.runVerifyEmail(token)}
         />
@@ -727,7 +703,6 @@ export function renderAppView(options: AppViewOptions) {
           resetConfirmValue={auth.resetConfirmValue}
           resetBusy={auth.resetBusy}
           resetError={auth.resetError}
-          hasDecoration={hasDecoration}
           onGoLogin={navigation.goToLogin}
           onSubmitReset={() => void auth.submitResetPassword()}
         />
@@ -743,11 +718,6 @@ export function renderAppView(options: AppViewOptions) {
         }
       >
         {renderShell(shellProps)}
-      </If>
-      <If when={appearance.appearanceResolved().showSnow}>
-        <SnowLayer
-          density={appearance.appearanceResolved().campaign?.config.params?.snow ?? "light"}
-        />
       </If>
     </View>
   );

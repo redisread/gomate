@@ -32,7 +32,7 @@ function testEntry() {
     );
   }
   if (component === "theme-probe") {
-    applyAppearanceTheme("forest", "system");
+    applyAppearanceTheme("warm", "system");
     return (
       <View style={{ flex: 1 }}>
         <BrandMark testID="probe-brand" size={40} />

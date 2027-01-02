@@ -1,12 +1,10 @@
 /**
  * Guest home draw panel: the empty deck, the drawn place result, place
- * loading/error/empty states and the snow/campaign decorations around them.
+ * loading/error/empty states and the loading and empty states around them.
  */
 
 import { Text, View, type Motion, type ViewRef, type ViewStyle } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { ChristmasTree, SantaLineArt, SnowCap } from "../appearance/festive";
 import {
   warmActivePrimary as ACTIVE_PRIMARY,
   warmFocusRing as FOCUS_RING,
@@ -22,7 +20,6 @@ import { CompassIllustration, ShuffleIcon } from "./guest-icons";
 export interface GuestDrawPanelProps {
   narrow: boolean;
   colors: () => GuestColorPalette;
-  hasDecoration: (decoration: FestiveDecoration) => boolean;
   cityName: () => string;
   places: () => LocationPublic[];
   placesLoading: () => boolean;
@@ -108,23 +105,6 @@ export function GuestDrawPanel(props: GuestDrawPanelProps) {
             alignItems: "center",
           }}
         >
-          <If when={props.hasDecoration("tree")}>
-            <ChristmasTree
-              testID="festive-tree"
-              size={props.narrow ? 40 : 46}
-              style={{ position: "absolute", left: 10, top: 8 }}
-            />
-          </If>
-          <If when={props.hasDecoration("santa")}>
-            <SantaLineArt
-              testID="festive-santa"
-              size={props.narrow ? 42 : 48}
-              style={{ position: "absolute", right: 8, top: 6 }}
-            />
-          </If>
-          <If when={props.hasDecoration("snow")}>
-            <SnowCap testID="festive-snow-cap-deck" thickness={10} mounds={3} />
-          </If>
           <CompassIllustration colors={C()} />
           <Text
             style={{
@@ -199,7 +179,6 @@ export function GuestDrawPanel(props: GuestDrawPanelProps) {
             cityName={props.cityName}
             drawnK={props.drawnK}
             drawDisabled={props.drawDisabled}
-            hasDecoration={props.hasDecoration}
             motionStyle={props.motionStyle}
             setAgainRef={props.setAgainRef}
             onDraw={props.onDraw}
@@ -303,9 +282,6 @@ export function GuestDrawPanel(props: GuestDrawPanelProps) {
             </Text>
           </If>
         </If>
-      </If>
-      <If when={props.hasDecoration("snow")}>
-        <SnowCap testID="festive-snow-cap-draw" thickness={wide ? 12 : 10} mounds={3} />
       </If>
     </View>
   );

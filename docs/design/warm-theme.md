@@ -34,7 +34,7 @@ NSH 0.12.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 - `apps/web/nsh.json`、`apps/mobile/nsh.json` 都加：
   - `"theme": "../../packages/app/theme.json"`
   - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，两个文件必须逐字一致）
-- `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，`GuestHome` 通过 `guestColorsForTheme(...)` 按当前主题生成 palette，游客首页的卡片与抽签视觉保持同一套语义颜色。
+- `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择系统、浅色或深色模式，`GuestHome` 通过暖色 token 表按当前模式生成颜色，游客首页的卡片与抽签视觉保持同一套语义颜色。
 - 现有 `App.tsx` 已全部使用语义类（`bg-background` / `bg-card` / `text-foreground` / `text-muted-foreground` / `bg-primary` / `text-primary-foreground` / `border-border` / `bg-muted` / `text-destructive` / `rounded-(--radius)`）。换主题后全局自动变暖，再按 §4 做组件级打磨、按 §5 逐页收口。
 
 ### 3.2 `packages/app/theme.json`

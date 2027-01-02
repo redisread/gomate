@@ -34,7 +34,7 @@ const ME = {
   role: "user",
   status: "active",
   created_at: "2026-12-19T08:00:00.000Z",
-  appearance: { theme: "warm", mode: "system", festive_decorations: true },
+  appearance: { mode: "system" },
 };
 
 const LOCATION_1 = {

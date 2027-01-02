@@ -9,7 +9,7 @@
 - `src/App.tsx`：应用根组件，组合生命周期、路由与宿主能力，并重导出常用 UI 原语（`BrandMark`、`PlaceCover`、`UserAvatar`、`warmHoverPrimary`）。
 - `src/app/`：应用装配层——API 封装（`api.ts`）、生命周期（`app-lifecycle.ts`）、路由装配（`app-routing.ts`）、视图与控制器（`app-view.tsx`、`app-controller.tsx`）、账号/内容协调器、原生登录（`native-auth.ts`、`native.tsx`）与平台边界（`platform.ts`、`runtime.ts`）。
 - `src/core/`：跨域类型、文案、格式化、偏好、活动表单与通用调度（`types.ts`、`messages.ts`、`format.ts`、`preferences.ts`、`activity-form.ts`、`lifecycle-scheduler.ts`）。
-- `src/appearance/`：外观主题、节日装饰与共享暖色 UI 原语（`themes.ts`、`appearance.ts`、`appearance-campaigns.ts`、`appearance-snow.ts`、`festive.tsx`、`warm-ui.tsx`、`AppearancePage.tsx`）。
+- `src/appearance/`：暖色主题、外观模式与共享 UI 原语（`themes.ts`、`appearance.ts`、`warm-ui.tsx`、`AppearancePage.tsx`）。
 - `src/guest-home/`：游客首页——`GuestHome.tsx` 负责编排与布局，`GuestCards.tsx`（卡片）、`GuestChrome.tsx`（顶栏/加入横幅/页脚）、`GuestDrawPanel.tsx`（抽签面板）、`guest-icons.tsx`（共享矢量图标）与 `guest-home.ts`（色板与纯函数）。
 - `src/navigation/`：路由解析（`routes.ts`）、窄屏手势（`narrow-gestures.ts`、`narrow-gesture-controller.ts`）与标签栏数据（`tabs.ts`、`native-tabbar.ts`）。
 - `src/places/`：地点发现筛选（`discover-filters.ts`、`place-filters.ts`）、地理工具（`geo.ts`）与地图嵌入（`place-map.ts`）。
@@ -35,7 +35,7 @@ Web 和移动端宿主分别提供网络地址、运行时认证、存储和海�
 | `.` | `src/App.tsx` | 应用根组件与常用 UI 原语 |
 | `./native`、`./platform` | `src/app/native.tsx`、`src/app/platform.ts` | 原生应用内认证与宿主平台能力 |
 | `./core` | `src/core/index.ts` | 类型、文案、格式化、偏好、活动表单、调度 |
-| `./appearance` | `src/appearance/index.ts` | 主题、节日装饰、外观活动 |
+| `./appearance` | `src/appearance/index.ts` | 暖色主题与系统/浅色/深色外观模式 |
 | `./guest-home` | `src/guest-home/index.ts` | 游客首页（`guest-home.ts` 的色板与纯函数导出） |
 | `./navigation` | `src/navigation/index.ts` | 路由、窄屏手势、标签栏数据 |
 | `./places` | `src/places/index.ts` | 地点筛选、地理工具、地图嵌入 |

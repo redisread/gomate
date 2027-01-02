@@ -9,7 +9,6 @@ import { Text, token, View, type ViewStyle } from "nsh";
 import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "../app/api";
 import { avatarSrc } from "../profile/avatar";
-import { SantaHat, SnowCap } from "./festive";
 import { coverInitial, coverPalette, placeCoverSrc } from "../guest-home/guest-home";
 
 export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(15,35,55,0.35)";
@@ -142,9 +141,8 @@ function BrandBuddy(props: {
   );
 }
 
-export function BrandMark(props: { size: number; hat?: boolean; testID?: string }) {
+export function BrandMark(props: { size: number; testID?: string }) {
   const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
-  const hatSize = Math.max(20, props.size * 0.72);
   return (
     <View
       testID={props.testID}
@@ -190,20 +188,6 @@ export function BrandMark(props: { size: number; hat?: boolean; testID?: string 
           }}
         />
       </View>
-      <If when={props.hat === true}>
-        <SantaHat
-          testID="festive-hat-logo"
-          size={hatSize}
-          style={{ top: -hatSize * 0.46, right: -hatSize * 0.34 }}
-        />
-        <SnowCap
-          testID="festive-snow-cap-brand"
-          width={props.size * 0.72}
-          thickness={Math.max(4, props.size * 0.16)}
-          mounds={2}
-          style={{ left: props.size * 0.14, top: -props.size * 0.16 }}
-        />
-      </If>
     </View>
   );
 }
@@ -226,10 +210,6 @@ export interface UserAvatarProps {
   /** Reports the image loading state; tests use it to observe load/failure. */
   onStatusChange?: (event: { status: AvatarStatus }) => void;
   testID?: string;
-  /** Renders a festive Santa hat tilted on the avatar (campaign decorations). */
-  hat?: boolean;
-  /** Point size of the avatar circle, used to scale the hat when `hat` is on. */
-  hatSize?: number;
 }
 
 /**
@@ -239,8 +219,7 @@ export interface UserAvatarProps {
  */
 export function UserAvatar(props: UserAvatarProps) {
   const self = props.tone === "self";
-  const hatSize = props.hatSize ?? 22;
-  const avatar = (
+  return (
     <Avatar
       testID={props.testID}
       // Inline (not a local `const`): NSH evaluates JSX props lazily, so the
@@ -253,18 +232,6 @@ export function UserAvatar(props: UserAvatarProps) {
       fallback={<Text class={props.textClass}>{props.initial}</Text>}
       onStatusChange={props.onStatusChange}
     />
-  );
-  return (
-    <View style={{ position: "relative", flexShrink: 0 }}>
-      {avatar}
-      <If when={props.hat === true}>
-        <SantaHat
-          testID="festive-hat-avatar"
-          size={hatSize}
-          style={{ top: -hatSize * 0.4, right: -hatSize * 0.28 }}
-        />
-      </If>
-    </View>
   );
 }
 
