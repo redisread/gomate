@@ -58,6 +58,11 @@ test("native map URLs preserve coordinates and use the requested provider", () =
     `geo:${SHENZHEN.latitude},${SHENZHEN.longitude}?q=${encodeURIComponent(SHENZHEN.address)}`,
   );
   expect(nativeMapUrl("apple", SHENZHEN)).toContain("maps://?ll=22.543096,114.057865");
+  const amap = new URL(nativeMapUrl("amap", SHENZHEN));
+  const converted = wgs84ToGcj02(SHENZHEN.latitude, SHENZHEN.longitude);
+  expect(amap.searchParams.get("lat")).toBe(converted.latitude.toFixed(6));
+  expect(amap.searchParams.get("lon")).toBe(converted.longitude.toFixed(6));
+  expect(amap.searchParams.get("dev")).toBe("0");
   expect(nativeMapUrl("amap", SHENZHEN)).toContain("iosamap://viewMap");
   expect(nativeMapUrl("baidu", SHENZHEN)).toContain("baidumap://map/marker");
 });

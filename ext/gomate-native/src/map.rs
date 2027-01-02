@@ -5,13 +5,15 @@
 //! are installed, then opens the selected application.
 
 #[cfg(target_os = "ios")]
+use block2::RcBlock;
+#[cfg(target_os = "ios")]
 use dispatch2::DispatchQueue;
 #[cfg(target_os = "android")]
 use nsh::{activity, jni::objects::JValue};
 #[cfg(target_os = "ios")]
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, runtime::Bool};
 #[cfg(target_os = "ios")]
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSDictionary, NSString, NSURL};
 #[cfg(target_os = "ios")]
 use objc2_ui_kit::UIApplication;
 #[cfg(target_os = "ios")]
@@ -52,7 +54,7 @@ pub fn available_maps() -> Result<Vec<String>, String> {
     Ok(Vec::new())
 }
 
-#[allow(deprecated)]
+#[cfg(not(target_os = "android"))]
 pub fn open_map(provider: String, url: String) -> Result<bool, String> {
     #[cfg(target_os = "ios")]
     {
@@ -64,15 +66,7 @@ pub fn open_map(provider: String, url: String) -> Result<bool, String> {
         if !url.starts_with(expected_prefix) {
             return Err("MapLauncher: URL does not match provider".to_string());
         }
-        return on_main(move |marker| {
-            let application = UIApplication::sharedApplication(marker);
-            let url = NSURL::URLWithString(&NSString::from_str(&url))
-                .ok_or("MapLauncher: invalid map URL")?;
-            if !application.canOpenURL(&url) {
-                return Ok(false);
-            }
-            Ok(application.openURL(&url))
-        });
+        return open_ios_url(url);
     }
 
     #[cfg(target_os = "android")]
@@ -83,7 +77,7 @@ pub fn open_map(provider: String, url: String) -> Result<bool, String> {
         if !url.starts_with("geo:") {
             return Err("MapLauncher: Android map URL must use geo:".to_string());
         }
-        return futures_open_geo(url);
+        return Err("MapLauncher: Android map opening must be awaited".to_string());
     }
 
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -91,6 +85,60 @@ pub fn open_map(provider: String, url: String) -> Result<bool, String> {
         let _ = (provider, url);
         Ok(false)
     }
+}
+
+#[cfg(target_os = "android")]
+pub async fn open_map(provider: String, url: String) -> Result<bool, String> {
+    if provider != "android" {
+        return Err(format!("MapLauncher: unsupported provider `{provider}`"));
+    }
+    if !url.starts_with("geo:") {
+        return Err("MapLauncher: Android map URL must use geo:".to_string());
+    }
+    futures_open_geo(url).await
+}
+
+#[cfg(target_os = "ios")]
+fn open_ios_url(url: String) -> Result<bool, String> {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    DispatchQueue::main().exec_async(move || {
+        let result = (|| {
+            let marker = MainThreadMarker::new()
+                .ok_or_else(|| "MapLauncher: UIKit requires the main thread".to_string())?;
+            let application = UIApplication::sharedApplication(marker);
+            let url = NSURL::URLWithString(&NSString::from_str(&url))
+                .ok_or("MapLauncher: invalid map URL")?;
+            if !application.canOpenURL(&url) {
+                return Ok(false);
+            }
+            let completion_sender = sender.clone();
+            let completion = RcBlock::new(move |opened: Bool| {
+                let _ = completion_sender.send(Ok(opened.as_bool()));
+            });
+            // SAFETY: an empty dictionary is a valid options object. UIKit retains
+            // the completion block and invokes it asynchronously on the main thread.
+            unsafe {
+                application.openURL_options_completionHandler(
+                    &url,
+                    &NSDictionary::new(),
+                    Some(&completion),
+                );
+            }
+            Ok::<_, String>(true)
+        })();
+        match result {
+            Ok(false) => {
+                let _ = sender.send(Ok(false));
+            }
+            Ok(true) => {}
+            Err(error) => {
+                let _ = sender.send(Err(error));
+            }
+        }
+    });
+    receiver
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "MapLauncher: timed out waiting for openURL completion".to_string())?
 }
 
 #[cfg(target_os = "ios")]
@@ -176,6 +224,16 @@ mod tests {
                 .expect("map discovery should succeed")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn ios_open_uses_async_uikit_api() {
+        let source = include_str!("map.rs");
+        let deprecated = ["#[", "allow(deprecated)]"].concat();
+        assert!(!source.contains(&deprecated));
+        let legacy_call = ["openURL", "(&"].concat();
+        assert!(!source.contains(&legacy_call));
+        assert!(source.contains("openURL_options_completionHandler"));
     }
 
     #[cfg(target_os = "ios")]

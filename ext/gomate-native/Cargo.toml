@@ -18,8 +18,8 @@ security-framework = { version = "3.7", default-features = false }
 block2 = "0.6.2"
 dispatch2 = "0.3.1"
 objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSURL", "NSString", "NSError"] }
-objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSURL", "NSString", "NSError", "NSDictionary"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder", "block2"] }
 objc2-photos = { version = "0.3.2", default-features = false, features = ["std", "PHPhotoLibrary", "PHAssetCreationRequest", "PHAssetChangeRequest", "PHChangeRequest", "PhotosTypes", "block2", "dispatch2"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
