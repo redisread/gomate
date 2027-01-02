@@ -72,5 +72,5 @@
 - 右栏详情：封面 180、无面包屑、分享在标题行右侧、活动加载时无「0 个活动 + 加载中…」并排；空活动卡宽屏只有「去看看全部活动」。
 - 从右栏点活动详情再返回：回到同一地点并保持选中。
 - 窄屏 390×844：与改动前一致（大卡、面包屑、「暂无活动」、横向滚动筛选、单页详情、`place-back`、`place-see-places`），`/places` 不带 `place=`。
-- 浅色/深色/圣诞主题、无横向溢出、无新增 console 错误。
+- 浅色/深色模式、无横向溢出、无新增 console 错误。
 - 单测：`routes.test.ts`（`place` 参数往返/容错）、新 `places-desktop.test.tsx`（自动选中、深链、筛选保留/回退、结果计数、紧凑行/换行筛选、窄屏无回归）、`phase1.test.tsx` 宽屏用例按新行为更新；web `nsh test`、`nsh check`、`pnpm fmt:check`、`pnpm knip` 全过。

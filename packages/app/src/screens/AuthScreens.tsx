@@ -1,25 +1,23 @@
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
-import { ChristmasTree } from "../appearance/festive";
 import { activityListTime } from "../core/format";
 import { ACTION_COPY, PHASE2_COPY } from "../core/messages";
 import { parseRoute, type Route } from "../navigation/routes";
 import type { ActivityPublic } from "../core/types";
 import { BrandMark } from "../appearance/warm-ui";
 import type { Accessor, SignalBox } from "./access";
-import { screenSnowCap, type SnowDecorationProps } from "./decorations";
 
 export type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
 export type ResetPhase = "missing" | "form" | "success" | "expired" | "invalid";
 
-export interface VerifyEmailScreenProps extends SnowDecorationProps {
+export interface VerifyEmailScreenProps {
   phase: Accessor<VerifyPhase>;
   route: Accessor<Route>;
   onGoLogin: () => void;
   onRetryVerify: (token: string | null) => void;
 }
 
-export interface ResetPasswordScreenProps extends SnowDecorationProps {
+export interface ResetPasswordScreenProps {
   phase: Accessor<ResetPhase>;
   resetPasswordValue: SignalBox<string>;
   resetConfirmValue: SignalBox<string>;
@@ -29,7 +27,7 @@ export interface ResetPasswordScreenProps extends SnowDecorationProps {
   onSubmitReset: () => void;
 }
 
-export interface LoginScreenProps extends SnowDecorationProps {
+export interface LoginScreenProps {
   route: Accessor<Route>;
   cityName: Accessor<string>;
   email: SignalBox<string>;
@@ -50,9 +48,8 @@ export function VerifyEmailScreen(props: VerifyEmailScreenProps) {
         class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
         style={{ position: "relative" }}
       >
-        {screenSnowCap(props.hasDecoration, "festive-snow-cap-verify", 11, 3)}
         <View class="flex-row items-center gap-2">
-          <BrandMark size={28} hat={props.hasDecoration("santa_hat")} />
+          <BrandMark size={28} />
           <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
         </View>
         <If when={phase() === "loading"}>
@@ -229,7 +226,7 @@ export function ResetPasswordScreen(props: ResetPasswordScreenProps) {
     <View testID="reset-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
       <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
         <View class="flex-row items-center gap-2">
-          <BrandMark size={28} hat={props.hasDecoration("santa_hat")} />
+          <BrandMark size={28} />
           <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
         </View>
         <If when={phase() === "missing"}>
@@ -446,14 +443,9 @@ export function LoginScreen(props: LoginScreenProps) {
         class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
         style={{ position: "relative" }}
       >
-        {screenSnowCap(props.hasDecoration, "festive-snow-cap-login", 11, 3)}
         <View class="flex-row items-center gap-2">
-          <BrandMark size={28} hat={props.hasDecoration("santa_hat")} />
+          <BrandMark size={28} />
           <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-          <If when={props.hasDecoration("tree")}>
-            <View class="flex-1" />
-            <ChristmasTree testID="festive-tree" size={32} />
-          </If>
         </View>
 
         <View class="gap-3">

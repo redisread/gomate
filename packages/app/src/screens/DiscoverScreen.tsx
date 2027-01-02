@@ -1,13 +1,11 @@
 import { Scroll, Text, View, windowSize } from "nsh";
 import { Dialog } from "nsh/base";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 import {
   discoverActiveFilterLabel,
   discoverTagSheetConfirmLabel,
   discoverTypeEmoji,
   type DiscoverTagGroupId,
 } from "../places/discover-filters";
-import { ChristmasTree, SantaLineArt, SnowCap } from "../appearance/festive";
 import { ACTION_COPY, ACTIVITY_TYPES } from "../core/messages";
 import {
   commonDiscoverTags,
@@ -45,7 +43,6 @@ interface DiscoverListProps {
   tags: () => Tag[];
   filterState: () => { type: string | null; tagIds: string[] };
   typePulse: ReturnType<typeof import("nsh").createAnimatedValue>;
-  decorations: () => readonly FestiveDecoration[];
   onRetry: () => void;
   onLoadMore: () => void;
   onPressActivity: (id: string) => void;
@@ -278,16 +275,6 @@ export function DiscoverList(props: DiscoverListProps) {
           testID="discover-empty"
           class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         >
-          <If when={props.decorations().includes("tree") || props.decorations().includes("santa")}>
-            <View class="flex-row items-center gap-2">
-              <If when={props.decorations().includes("tree")}>
-                <ChristmasTree testID="festive-tree" size={30} />
-              </If>
-              <If when={props.decorations().includes("santa")}>
-                <SantaLineArt testID="festive-santa" size={34} />
-              </If>
-            </View>
-          </If>
           <Text class="text-base font-bold text-foreground">{ACTION_COPY.discoverEmptyTitle}</Text>
           <Text class="text-sm text-muted-foreground">{ACTION_COPY.discoverEmptyBody}</Text>
           <If when={hasDiscoverFilters()}>
@@ -350,7 +337,6 @@ interface DiscoverTagSheetProps {
   draft: () => string[];
   filterTagIds: () => string[];
   resultCount: () => number;
-  decorations: () => readonly FestiveDecoration[];
   onClose: () => void;
   onToggleDraft: (id: string) => void;
   onResetDraft: () => void;
@@ -358,14 +344,6 @@ interface DiscoverTagSheetProps {
 }
 
 export function DiscoverTagSheet(props: DiscoverTagSheetProps) {
-  function dialogSnow() {
-    return (
-      <If when={props.decorations().includes("snow")}>
-        <SnowCap testID="festive-snow-cap-dialog" thickness={9} mounds={3} style={{ top: 0 }} />
-      </If>
-    );
-  }
-
   return (
     <Dialog
       testID="tag-sheet"
@@ -384,7 +362,6 @@ export function DiscoverTagSheet(props: DiscoverTagSheetProps) {
       backdropTestID="tag-sheet-backdrop"
       backdropClass="bg-(--overlay)"
     >
-      {dialogSnow()}
       <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
         <View class="flex-1 gap-1">
           <Text

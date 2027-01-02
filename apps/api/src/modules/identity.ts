@@ -3,27 +3,21 @@ import type { Env } from "../env";
 import { ApiError } from "../http/problem";
 import { iso } from "./shared";
 
-export const APPEARANCE_THEMES = ["warm", "forest", "sea", "sakura"] as const;
 export const APPEARANCE_MODES = ["system", "light", "dark"] as const;
-export type AppearanceTheme = (typeof APPEARANCE_THEMES)[number];
 export type AppearanceMode = (typeof APPEARANCE_MODES)[number];
 
 /** User appearance preference stored under `users.extra.appearance`. */
 export interface Appearance {
-  theme: AppearanceTheme;
   mode: AppearanceMode;
-  festive_decorations: boolean;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "warm",
   mode: "system",
-  festive_decorations: true,
 };
 
 /**
- * Reads `users.extra.appearance` field by field, falling back to defaults for
- * missing or invalid values (dirty legacy rows never fail the request).
+ * Reads only the current mode from `users.extra.appearance`; unknown legacy
+ * keys are ignored so older rows remain valid.
  */
 export function appearanceFromExtra(extra: Record<string, unknown>): Appearance {
   const raw = extra["appearance"];
@@ -31,19 +25,10 @@ export function appearanceFromExtra(extra: Record<string, unknown>): Appearance 
     raw !== null && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
       : {};
-  const theme = APPEARANCE_THEMES.includes(record["theme"] as AppearanceTheme)
-    ? (record["theme"] as AppearanceTheme)
-    : DEFAULT_APPEARANCE.theme;
   const mode = APPEARANCE_MODES.includes(record["mode"] as AppearanceMode)
     ? (record["mode"] as AppearanceMode)
     : DEFAULT_APPEARANCE.mode;
-  const festive = record["festive_decorations"];
-  return {
-    theme,
-    mode,
-    festive_decorations:
-      typeof festive === "boolean" ? festive : DEFAULT_APPEARANCE.festive_decorations,
-  };
+  return { mode };
 }
 
 export function meDto(user: SessionUser) {

@@ -12,8 +12,6 @@ import {
   type Net,
 } from "./test-fixtures";
 
-const FESTIVE_TIME = Date.parse("2026-12-25T04:00:00.000Z"); // Beijing 12:00
-
 function baseNet(session: unknown = null): Net {
   return baseShell(
     {
@@ -124,7 +122,6 @@ test("about page renders all sections in narrow and wide layouts", async () => {
   expect(narrow.shows("id:about-topbar-tag")).toBe(false);
   expect(narrow.shows("id:about-email")).toBe(true);
   expect(narrow.shows("id:about-back-to-top")).toBe(true);
-  expect(narrow.shows("id:festive-snow-drift-about")).toBe(false);
   const narrowH1 = narrow.accessibility("id:about-hero-title");
   expect(narrowH1?.level).toBe(1);
   expect(narrowH1?.name ?? "").toContain("让想去的地方，");
@@ -187,16 +184,10 @@ test("about page renders all sections in narrow and wide layouts", async () => {
   expect(wide.shows("id:guest-home")).toBe(false);
 });
 
-test("about page tokens follow a dark theme", async () => {
-  const dark = guestColorsForTheme("forest", "dark");
+test("about page tokens follow the warm dark mode", async () => {
+  const dark = guestColorsForTheme("warm", "dark");
   const app = await launch("/about", baseNet(), {
-    storage: {
-      "gm:appearance": JSON.stringify({
-        theme: "forest",
-        mode: "dark",
-        festive_decorations: true,
-      }),
-    },
+    storage: { "gm:appearance": JSON.stringify({ mode: "dark" }) },
   });
   await app.waitFor("id:about-page");
   expect(colorMatches(app.viewStyle("id:about-page")?.backgroundColor, dark.bg)).toBe(true);
@@ -206,12 +197,6 @@ test("about page tokens follow a dark theme", async () => {
   expect(colorMatches(app.viewStyle("id:about-contact")?.borderColors?.[0], dark.amberBorder)).toBe(
     true,
   );
-  expect(
-    colorMatches(
-      app.spanStyle("id:about-footer-copy >> text:© 2026 GoMate 版权所有").color,
-      dark.muted,
-    ),
-  ).toBe(true);
 });
 
 test("about email button opens a mailto link", async () => {
@@ -322,19 +307,4 @@ test("signed-in visitors see about without login or register and return to the a
   expect(app.shows("id:app-shell")).toBe(true);
   expect(app.shows("id:about-page")).toBe(false);
   expect(app.shows("id:guest-home")).toBe(false);
-});
-
-test("about page shows the snow drift during the Christmas campaign", async () => {
-  const festive = await launch("/about", baseNet(), { now: FESTIVE_TIME });
-  await festive.waitFor("id:about-page");
-  expect(festive.shows("id:festive-snow-drift-about")).toBe(true);
-  expect(festive.shows("id:guest-festive-toggle")).toBe(false);
-  await festive.scroll("id:about-scroll", 10000);
-  await festive.waitUntil(() => {
-    const backTop = festive.layout("id:about-back-to-top");
-    return backTop !== null && !backTop.clipped;
-  });
-  const backTop = festive.layout("id:about-back-to-top");
-  if (!backTop) throw new Error("about back-to-top missing");
-  expect(backTop.y + backTop.height).toBeLessThanOrEqual(844 - 26);
 });

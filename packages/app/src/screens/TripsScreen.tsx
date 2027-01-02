@@ -1,6 +1,4 @@
 import { Text, View } from "nsh";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { ChristmasTree } from "../appearance/festive";
 import { activityTimeRange, tripDateLabel } from "../core/format";
 import { TRIPS_COPY, lifecycleLabel } from "../core/messages";
 import type { ActivityDetail } from "../core/types";
@@ -73,7 +71,6 @@ function TripCard(props: {
 
 export interface TripsScreenProps {
   trips: TripsStore;
-  decorations: () => readonly FestiveDecoration[];
   onNewActivity: () => void;
   onOpenDiscover: () => void;
   onPressActivity: (id: string) => void;
@@ -243,9 +240,6 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-empty"
           class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         >
-          <If when={props.decorations().includes("tree")}>
-            <ChristmasTree testID="festive-tree" size={30} />
-          </If>
           <Text class="text-base font-bold text-foreground">
             {past() ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
           </Text>

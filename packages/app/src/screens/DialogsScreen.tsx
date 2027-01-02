@@ -1,12 +1,10 @@
 import { Dialog, Input } from "nsh/base";
 import { Scroll, Text, View } from "nsh";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 import { cityDisplayName } from "../core/format";
 import { ACTION_COPY, PHASE2_COPY, POSTER_COPY, PUBLISH_COPY } from "../core/messages";
 import type { ActivityPublic, City, Conversation, LocationPublic, Tag } from "../core/types";
 import { DiscoverTagSheet } from "./DiscoverScreen";
 import type { Accessor, SignalBox } from "./access";
-import { screenDialogSnow, type SnowDecorationProps } from "./decorations";
 import { profileEditDialog, type MeScreenProps } from "./MeScreen";
 import { PlacesTagSheet } from "./PlacesScreen";
 import { PosterDialog, type PosterDialogState } from "../poster/poster-dialog";
@@ -23,11 +21,10 @@ import type {
 
 export type { ConfirmDialog } from "../stores";
 
-interface DialogsScreenWiring extends SnowDecorationProps {
+interface DialogsScreenWiring {
   meScreenProps: MeScreenProps;
   narrow: Accessor<boolean>;
   tags: Accessor<Tag[]>;
-  decorations: Accessor<readonly FestiveDecoration[]>;
   discoverFilterState: Accessor<{ type: string | null; tagIds: string[] }>;
   discoverItems: Accessor<ActivityPublic[]>;
   tagSheetOpen: SignalBox<boolean>;
@@ -93,12 +90,11 @@ interface DialogsScreenWiring extends SnowDecorationProps {
   onConfirmWithdrawAnnouncement: () => Promise<void>;
 }
 
-export interface DialogsScreenProps extends SnowDecorationProps {
+export interface DialogsScreenProps {
   profile: Pick<DialogsScreenWiring, "meScreenProps" | "profileEditing">;
   catalog: Pick<
     DialogsScreenWiring,
     | "tags"
-    | "decorations"
     | "cityDialogOpen"
     | "cityDraft"
     | "cities"
@@ -144,7 +140,6 @@ function createDialogViews(props: DialogsScreenProps) {
   const meScreenProps = profile.meScreenProps;
   const narrow = () => meScreenProps.narrow();
   const tags = () => catalog.tags();
-  const decorations = () => catalog.decorations();
   const discoverStore = discover.store;
   const discoverFilterState = discover.filterState;
   const discoverItems = () => discoverStore.items();
@@ -211,7 +206,6 @@ function createDialogViews(props: DialogsScreenProps) {
   const saveAnnouncement = () => messaging.saveAnnouncement();
   const askWithdrawAnnouncement = () => messaging.askWithdrawAnnouncement();
   const confirmWithdrawAnnouncement = () => messaging.confirmWithdrawAnnouncement();
-  const dialogSnow = () => screenDialogSnow(props.hasDecoration);
 
   function renderPhase2Dialogs() {
     const conv = conversation();
@@ -229,7 +223,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text class="text-xs text-muted-foreground">
               {PHASE2_COPY.announcementEditorEyebrow}
             </Text>
@@ -315,7 +308,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="withdraw-dialog-title"
               role="header"
@@ -376,7 +368,6 @@ function createDialogViews(props: DialogsScreenProps) {
             draft={tagSheetDraft}
             filterTagIds={() => discoverFilterState().tagIds}
             resultCount={() => discoverItems().length}
-            decorations={decorations}
             onClose={closeTagSheet}
             onToggleDraft={toggleTagSheetDraft}
             onResetDraft={() => tagSheetDraft.set([])}
@@ -388,7 +379,6 @@ function createDialogViews(props: DialogsScreenProps) {
             narrow={narrow}
             tags={tags}
             draft={placesTagSheetDraft}
-            decorations={decorations}
             onClose={closePlaceTagSheet}
             onToggleDraft={togglePlaceTagSheetDraft}
             onResetDraft={() => placesTagSheetDraft.set([])}
@@ -408,7 +398,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="city-dialog-title"
               role="header"
@@ -488,7 +477,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="location-dialog-title"
               role="header"
@@ -580,7 +568,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="confirm-title"
               role="header"
@@ -647,7 +634,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="share-title"
               role="header"
@@ -730,7 +716,6 @@ function createDialogViews(props: DialogsScreenProps) {
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
-            {dialogSnow()}
             <Text
               testID="place-share-title"
               role="header"

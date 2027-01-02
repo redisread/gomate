@@ -26,7 +26,6 @@ export interface AppLifecycleOptions {
   isGuestHome: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
   networkOnline: Accessor<boolean>;
-  clockNow: () => number;
   lifecycle: LifecycleReader;
   catalog: CatalogStore;
   discover: DiscoverStore;
@@ -63,7 +62,6 @@ export function installAppLifecycle(options: AppLifecycleOptions): void {
     isGuestHome,
     mobileGuest,
     networkOnline,
-    clockNow,
     lifecycle,
     catalog,
     discover,
@@ -205,32 +203,6 @@ export function installAppLifecycle(options: AppLifecycleOptions): void {
   });
   effect(() => {
     return () => queueMicrotask(() => resetAppearanceTheme());
-  });
-
-  effect(() => {
-    const state = lifecycle();
-    if (state !== "active") return;
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const arm = (now: number): void => {
-      if (disposed) return;
-      const delay = appearance.appearanceTimerDelay(now);
-      if (delay === null) return;
-      timer = setTimeout(() => {
-        if (disposed) return;
-        const current = clockNow();
-        appearance.appearanceNow.set(current);
-        arm(current);
-      }, delay);
-    };
-    const current = clockNow();
-    const stored = untracked(appearance.appearanceNow);
-    if (current > stored) appearance.appearanceNow.set(current);
-    arm(current);
-    return () => {
-      disposed = true;
-      if (timer !== null) clearTimeout(timer);
-    };
   });
 
   effect(() => {

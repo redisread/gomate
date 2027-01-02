@@ -371,7 +371,7 @@ export const ME_COPY = {
   cityLabel: "当前城市",
   cityHint: "活动与地点推荐所在城市",
   settingsLabel: "设置",
-  settingsHint: "外观与节日装饰",
+  settingsHint: "外观设置",
   aboutLabel: "关于 GoMate",
   aboutHint: "版本与产品说明",
   signOut: "退出登录",

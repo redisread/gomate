@@ -14,11 +14,7 @@ const ME = {
   gender: null,
   role: "user" as const,
   status: "active" as const,
-  appearance: {
-    theme: "warm" as const,
-    mode: "system" as const,
-    festive_decorations: true,
-  },
+  appearance: { mode: "system" as const },
   created_at: "2026-12-31T00:00:00.000Z",
 };
 

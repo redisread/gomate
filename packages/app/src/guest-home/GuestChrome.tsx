@@ -5,8 +5,6 @@
 
 import { Text, View, type ViewStyle } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
-import { SnowCap } from "../appearance/festive";
 import {
   BrandMark,
   warmActivePrimary as ACTIVE_PRIMARY,
@@ -20,7 +18,6 @@ import { FooterArrowRightIcon, FooterArrowUpIcon } from "./guest-icons";
 export interface GuestTopbarProps {
   narrow: boolean;
   colors: () => GuestColorPalette;
-  hasDecoration: (decoration: FestiveDecoration) => boolean;
   cityName: () => string;
   onOpenCity: () => void;
   onLogin: () => void;
@@ -70,14 +67,6 @@ export function GuestTopbar(props: GuestTopbarProps) {
         >
           {`${props.cityName()} ⌄`}
         </Text>
-        <If when={props.hasDecoration("snow")}>
-          <SnowCap
-            testID="festive-snow-cap-city"
-            thickness={5}
-            mounds={2}
-            style={{ left: 8, right: 8, top: -4 }}
-          />
-        </If>
       </View>
     );
   }
@@ -106,7 +95,7 @@ export function GuestTopbar(props: GuestTopbarProps) {
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: wide ? 28 : 10 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <BrandMark size={wide ? 38 : 34} hat={props.hasDecoration("santa_hat")} />
+            <BrandMark size={wide ? 38 : 34} />
             <Text
               style={{
                 fontSize: wide ? 26 : 20,
@@ -186,14 +175,6 @@ export function GuestTopbar(props: GuestTopbarProps) {
           </If>
         </View>
       </View>
-      <If when={props.hasDecoration("snow")}>
-        <SnowCap
-          testID={wide ? "festive-snow-cap-topbar-wide" : "festive-snow-cap-topbar-narrow"}
-          placement="bottom"
-          thickness={wide ? 14 : 11}
-          mounds={4}
-        />
-      </If>
     </View>
   );
 }
@@ -201,7 +182,6 @@ export function GuestTopbar(props: GuestTopbarProps) {
 export interface GuestJoinBannerProps {
   narrow: boolean;
   colors: () => GuestColorPalette;
-  hasDecoration: (decoration: FestiveDecoration) => boolean;
   onLogin: () => void;
   onRegister: () => void;
 }
@@ -345,9 +325,6 @@ export function GuestJoinBanner(props: GuestJoinBannerProps) {
           <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C().ink }}>注册新账号</Text>
         </View>
       </View>
-      <If when={props.hasDecoration("snow")}>
-        <SnowCap testID="festive-snow-cap-join" thickness={11} mounds={3} />
-      </If>
     </View>
   );
 }
@@ -357,9 +334,6 @@ export interface GuestFooterProps {
   colors: () => GuestColorPalette;
   onAbout: () => void;
   onScrollToTop: () => void;
-  festiveCampaign?: () => boolean;
-  festiveOn?: () => boolean;
-  onToggleFestive?: () => void;
 }
 
 export function GuestFooter(props: GuestFooterProps) {
@@ -493,34 +467,6 @@ export function GuestFooter(props: GuestFooterProps) {
         >
           © 2026 GoMate 版权所有
         </Text>
-        <If when={props.festiveCampaign?.() === true && props.onToggleFestive !== undefined}>
-          <View
-            testID="guest-festive-toggle"
-            role="button"
-            onPress={props.onToggleFestive}
-            style={{
-              ...PRESSABLE,
-              minHeight: 44,
-              paddingHorizontal: 4,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-            hoverStyle={{ backgroundColor: C().amberSoft }}
-            activeStyle={{ opacity: 0.7 }}
-            focusVisibleStyle={FOCUS_RING()}
-          >
-            <Text
-              style={{
-                fontSize: 12.5,
-                fontWeight: 700,
-                color: C().amberInk,
-                textDecorationLine: "underline",
-              }}
-            >
-              {props.festiveOn?.() === false ? "开启节日装饰" : "关闭节日装饰"}
-            </Text>
-          </View>
-        </If>
       </View>
     </View>
   );

@@ -1,8 +1,6 @@
 /**
  * About page (`/about`, docs/design/about.md): a public, static page reachable
  * from the wide guest-home footer and by direct link. It adapts to narrow and
- * wide layouts, follows the active theme and shows the festive snow drift at
- * the bottom when the Christmas skin is on.
  */
 
 import {
@@ -18,7 +16,6 @@ import {
   type ViewStyle,
 } from "nsh";
 import type { GuestColorPalette } from "../appearance/appearance";
-import { SnowDrift } from "../appearance/festive";
 import { GUEST_COLORS } from "../guest-home/guest-home";
 import {
   BrandMark,
@@ -39,7 +36,6 @@ export interface AboutPageProps {
   onBackHome: () => void;
   onLogin: () => void;
   onRegister: () => void;
-  hasSnow?: () => boolean;
 }
 
 type AboutIconName =
@@ -865,9 +861,6 @@ export function AboutPage(props: AboutPageProps) {
           {footer()}
         </View>
       </Scroll>
-      <If when={props.hasSnow?.() === true}>
-        <SnowDrift testID="festive-snow-drift-about" height={26} />
-      </If>
     </View>
   );
 }

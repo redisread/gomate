@@ -7,10 +7,9 @@ import type { RouteInput } from "../navigation/routes";
 import type { MeStore } from "../stores";
 import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
-import { screenDialogSnow, screenSnowCap, type SnowDecorationProps } from "./decorations";
 import { GearIcon, InfoIcon, LogoutIcon, MailIcon, PinIcon, CloseIcon, PencilIcon } from "./icons";
 
-export interface MeScreenProps extends SnowDecorationProps {
+export interface MeScreenProps {
   store: MeStore;
   session: Accessor<WebSession["user"] | null>;
   narrow: Accessor<boolean>;
@@ -55,10 +54,6 @@ export function createMeViews(props: MeScreenProps) {
   const profileAvatarPreview = () => store.avatarPreview(props.avatarDefaultUrl);
   const profileAvatarResetVisible = () => store.avatarResetVisible();
   const profileSaveDisabled = () => store.saveDisabled();
-  const hasDecoration = props.hasDecoration;
-  const snowCap = (testID: string, thickness = 9, mounds: 2 | 3 | 4 = 2) =>
-    screenSnowCap(props.hasDecoration, testID, thickness, mounds);
-  const dialogSnow = () => screenDialogSnow(props.hasDecoration);
   const navigate = props.navigate;
   const openProfileEdit = () => props.onOpenProfileEdit();
   const openCityDialog = () => props.onOpenCityDialog();
@@ -113,7 +108,6 @@ export function createMeViews(props: MeScreenProps) {
           class="gap-3.5 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-5 shadow-lift"
           style={{ position: "relative" }}
         >
-          {snowCap("festive-snow-cap-me-header", 10, 3)}
           <View class="items-start gap-3">
             <UserAvatar
               userId={profile?.user_id ?? session()?.id ?? null}
@@ -123,8 +117,6 @@ export function createMeViews(props: MeScreenProps) {
               sizeClass="h-[72px] w-[72px]"
               textClass="text-2xl font-bold text-primary-foreground"
               tone="self"
-              hat={hasDecoration("santa_hat")}
-              hatSize={34}
             />
             <View class="min-w-0 gap-1">
               <Text
@@ -151,7 +143,6 @@ export function createMeViews(props: MeScreenProps) {
         class="gap-3 rounded-(--radius-card) border-[1.5px] border-(--amber-line) bg-card p-4 shadow-lift"
         style={{ position: "relative" }}
       >
-        {snowCap("festive-snow-cap-me-header", 9, 3)}
         <View class="flex-row items-center gap-3">
           <UserAvatar
             userId={profile?.user_id ?? session()?.id ?? null}
@@ -161,8 +152,6 @@ export function createMeViews(props: MeScreenProps) {
             sizeClass="h-14 w-14"
             textClass="text-xl font-bold text-primary-foreground"
             tone="self"
-            hat={hasDecoration("santa_hat")}
-            hatSize={28}
           />
           <View class="min-w-0 flex-1 gap-1">
             <Text
@@ -598,7 +587,6 @@ export function createMeViews(props: MeScreenProps) {
         class="mx-auto my-auto w-full max-w-[440px] gap-[18px] rounded-(--radius-panel) bg-card p-6 shadow-panel"
         backdropClass="bg-(--overlay)"
       >
-        {dialogSnow()}
         <View class="flex-row items-center justify-between gap-3">
           <Text
             testID="profile-edit-title"

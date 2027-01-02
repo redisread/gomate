@@ -88,16 +88,16 @@ describe("Phase 3B social tRPC procedures", () => {
         nickname: "社交主持",
         bio: "用于 tRPC 社交域回归",
         gender: "other",
-        appearance: { theme: "forest", mode: "dark", festive_decorations: false },
+        appearance: { mode: "dark" },
       },
       hostHeaders,
     );
     expect(patched.status).toBe(200);
     expect(
-      data<{ nickname: string; appearance: { theme: string } }>(await readBatch(patched)),
+      data<{ nickname: string; appearance: { mode: string } }>(await readBatch(patched)),
     ).toMatchObject({
       nickname: "社交主持",
-      appearance: { theme: "forest" },
+      appearance: { mode: "dark" },
     });
 
     const saved = await trpcPost(

@@ -8,11 +8,11 @@
  *   characters.
  * - Canvas drawing and PNG encoding live in `poster-canvas.ts`.
  * - Everything uses the fixed warm "周末号外" palette (static values,
- *   independent of the user's runtime theme or the Christmas campaign).
+ *   independent of the user's runtime theme or the runtime appearance customization).
  *
  * Frozen surface (task #85, `docs/design/share-poster.md`): the share poster
  * keeps the fixed warm "号外头版" brand style — never read the runtime theme,
- * dark mode or Christmas campaign here, and do not add platform or theme
+ * dark mode or runtime appearance customization here, and do not add platform or theme
  * branches to layout/drawing. New platforms belong in the `poster-export-*.ts`
  * adapters; any new visual requirement needs review before changing this file.
  * Golden layout-op snapshots in `apps/web/tests/poster-golden.test.ts` guard it.

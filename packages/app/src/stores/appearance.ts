@@ -1,6 +1,5 @@
-import { colorScheme, computed, reduceMotion, signal } from "nsh";
+import { colorScheme, computed, signal } from "nsh";
 import {
-  appearanceTimerDelay,
   loadStoredAppearance,
   normalizeAppearance,
   persistCachedAppearance,
@@ -10,15 +9,12 @@ import {
   sameAppearance,
   type AppearanceMode,
   type AppearancePreference,
-  type AppearanceThemeId,
 } from "../appearance/appearance";
 import type { PreferenceStorage } from "../core/preferences";
-import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 import type { StateSignal } from "../local/local-lifecycle";
 
 export interface AppearanceStoreOptions {
   storage?: PreferenceStorage | null;
-  now?: () => number;
   session: StateSignal<{ id: string } | null>;
   errorText: (error: unknown) => string;
   patchMe: (input: { appearance: AppearancePreference }) => Promise<unknown>;
@@ -37,9 +33,7 @@ export interface AppearanceStoreOptions {
 export type AppearanceStore = ReturnType<typeof createAppearanceStore>;
 
 export function createAppearanceStore(options: AppearanceStoreOptions) {
-  const now = options.now ?? (() => Date.now());
   const appearancePref = signal<AppearancePreference>(readCachedAppearance(options.storage));
-  const appearanceNow = signal(now());
   const appearanceSyncError = signal<string | null>(null);
   let appearancePatchSeq = 0;
   let localTouched = false;
@@ -50,26 +44,9 @@ export function createAppearanceStore(options: AppearanceStoreOptions) {
     if (!sameAppearance(appearancePref(), cached)) appearancePref.set(cached);
   });
 
-  const appearanceResolved = computed(
-    () =>
-      resolveAppearance({
-        now: appearanceNow(),
-        preference: appearancePref(),
-        reduceMotion: reduceMotion(),
-      }),
-    {
-      equals: (previous, next) =>
-        previous.themeId === next.themeId &&
-        previous.mode === next.mode &&
-        previous.campaign?.id === next.campaign?.id &&
-        previous.showSnow === next.showSnow &&
-        previous.decorations.length === next.decorations.length &&
-        previous.decorations.every((decoration, index) => decoration === next.decorations[index]),
-    },
-  );
-
-  const hasDecoration = (decoration: FestiveDecoration): boolean =>
-    appearanceResolved().decorations.includes(decoration);
+  const appearanceResolved = computed(() => resolveAppearance({ preference: appearancePref() }), {
+    equals: (previous, next) => previous.themeId === next.themeId && previous.mode === next.mode,
+  });
   const effectiveScheme = (): "light" | "dark" =>
     resolveColorScheme(appearancePref().mode, colorScheme());
 
@@ -81,9 +58,9 @@ export function createAppearanceStore(options: AppearanceStoreOptions) {
     persistCachedAppearance(next, options.storage);
   }
 
-  function setPatch(patch: Partial<AppearancePreference>): void {
+  function setModePreference(mode: AppearanceMode): void {
     const current = appearancePref();
-    const next = normalizeAppearance({ ...current, ...patch });
+    const next = normalizeAppearance({ mode });
     if (sameAppearance(current, next)) return;
     localTouched = true;
     appearancePref.set(next);
@@ -109,16 +86,6 @@ export function createAppearanceStore(options: AppearanceStoreOptions) {
       });
   }
 
-  function setFestiveDecorations(enabled: boolean): void {
-    setPatch({ festive_decorations: enabled });
-  }
-  function setThemePreference(theme: AppearanceThemeId): void {
-    setPatch({ theme });
-  }
-  function setModePreference(mode: AppearanceMode): void {
-    setPatch({ mode });
-  }
-
   async function syncAccountAppearance(userId: string): Promise<void> {
     if (!options.syncAppearance || !options.getProfile) return;
     if (accountSeen || localTouched) return;
@@ -129,23 +96,13 @@ export function createAppearanceStore(options: AppearanceStoreOptions) {
     });
   }
 
-  function tick(): void {
-    appearanceNow.set(now());
-  }
-
   return {
     appearancePref,
-    appearanceNow,
     appearanceSyncError,
     appearanceResolved,
-    hasDecoration,
     effectiveScheme,
     adoptServerAppearance,
     syncAccountAppearance,
-    setFestiveDecorations,
-    setThemePreference,
     setModePreference,
-    tick,
-    appearanceTimerDelay,
   };
 }

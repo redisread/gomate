@@ -327,7 +327,6 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("关于我们");
   expect(guestApp.shows("id:guest-about-link")).toBe(true);
   expect(guestApp.shows("id:guest-back-to-top")).toBe(true);
-  expect(guestApp.shows("id:guest-festive-toggle")).toBe(false);
   expect(guestApp.shows("id:guest-hero-draw")).toBe(false);
   expect(guestApp.shows("id:guest-result-card")).toBe(false);
   const hero = guestApp.accessibility("id:guest-hero-title");
@@ -1170,14 +1169,12 @@ test("guest result card cover shows the place image and falls back to the placeh
 });
 
 test("guest result card tokens follow the active dark theme", async () => {
-  const dark = guestColorsForTheme("forest", "dark");
+  const dark = guestColorsForTheme("warm", "dark");
   const app = await launch("/", singlePlaceNetwork(richPlace()), {
     colorScheme: "light",
     storage: {
       "gm:appearance": JSON.stringify({
-        theme: "forest",
         mode: "dark",
-        festive_decorations: true,
       }),
     },
   });
@@ -1335,30 +1332,4 @@ test("guest back-to-top jumps immediately when reduced motion is preferred", asy
   await app.press("id:guest-back-to-top");
   const hero = app.layout("id:guest-hero-title");
   expect(Math.abs((hero?.y ?? -1) - heroTop.y)).toBeLessThan(1);
-});
-
-test("guest festive toggle stays in the footer bottom row", async () => {
-  const festiveNow = Date.parse("2026-12-25T04:00:00.000Z");
-  const app = await launch("/", baseNetwork(), { width: 1000, height: 844, now: festiveNow });
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-festive-toggle");
-  expect(app.texts()).toContain("关闭节日装饰");
-  const footer = app.layout("id:guest-footer");
-  const copy = app.layout("id:guest-footer-copy");
-  const toggle = app.layout("id:guest-festive-toggle");
-  expectInside(toggle, footer, "festive toggle at 1000px");
-  expect(toggle!.x).toBeGreaterThan(copy!.x);
-  expect(Math.abs(toggle!.y + toggle!.height / 2 - (copy!.y + copy!.height / 2))).toBeLessThan(2);
-  expect(toggle!.height).toBeGreaterThanOrEqual(44);
-
-  await app.setViewport(1280, 900);
-  await app.waitFor("id:guest-home-wide");
-  const wideFooter = app.layout("id:guest-footer");
-  const wideCopy = app.layout("id:guest-footer-copy");
-  const wideToggle = app.layout("id:guest-festive-toggle");
-  expectInside(wideToggle, wideFooter, "festive toggle wide");
-  expect(wideToggle!.x).toBeGreaterThan(wideCopy!.x);
-  expect(
-    Math.abs(wideToggle!.y + wideToggle!.height / 2 - (wideCopy!.y + wideCopy!.height / 2)),
-  ).toBeLessThan(2);
 });

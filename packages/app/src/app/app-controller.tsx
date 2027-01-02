@@ -288,7 +288,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   const appearanceStore = createAppearanceStore({
     storage: platformHost.storage ?? undefined,
-    now: clockNow,
     session,
     errorText,
     patchMe,
@@ -541,7 +540,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     isGuestHome,
     mobileGuest,
     networkOnline,
-    clockNow,
     lifecycle: platformHost.lifecycle,
     catalog: catalogStore,
     discover: discoverStore,

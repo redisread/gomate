@@ -2,9 +2,7 @@ import { z } from "zod";
 
 export const AppearanceSchema = z
   .object({
-    theme: z.enum(["warm", "forest", "sea", "sakura"]),
     mode: z.enum(["system", "light", "dark"]),
-    festive_decorations: z.boolean(),
   })
   .strict();
 

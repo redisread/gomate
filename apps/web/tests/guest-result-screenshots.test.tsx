@@ -151,9 +151,7 @@ test("guest-result-screenshots: light 900 / 1000 / 1280 and dark 900, plus short
     colorScheme: "dark",
     storage: {
       "gm:appearance": JSON.stringify({
-        theme: "warm",
         mode: "dark",
-        festive_decorations: true,
       }),
     },
   });

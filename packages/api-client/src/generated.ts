@@ -1249,11 +1249,8 @@ export interface components {
         };
         Me: {
             appearance: {
-                festive_decorations: boolean;
                 /** @enum {string} */
                 mode: "system" | "light" | "dark";
-                /** @enum {string} */
-                theme: "warm" | "forest" | "sea" | "sakura";
             };
             avatar_url: string | null;
             bio: string | null;
