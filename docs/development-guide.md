@@ -42,6 +42,16 @@ API 的本地绑定与预览部署见 [API 说明](../apps/api/README.md)。Web 
 
 ## 常用检查
 
+已移除非部署的 PR/push CI 触发（`.github/workflows/ci.yml` 仅保留 `workflow_call` 供发布与 `nightly.yml` 复用）。提 PR 前请先在本地运行一键验证脚本并将摘要写入 PR 描述：
+
+```bash
+./scripts/verify.sh
+# 涉及 Rust / 原生宿主 / apps/mobile 时加 --native
+./scripts/verify.sh --native
+```
+
+脚本在 macOS 上会自动遵守 `/tmp/gomate-mac.lock` 并发锁约定（调用方已持锁时可加 `--skip-lock`），并依次执行下方根命令。每日全量兜底由 `.github/workflows/nightly.yml`（北京时间 02:00 / 18:00 UTC）执行。
+
 根命令由 Turborepo 调度，默认排除 `apps/mobile`：
 
 ```bash
