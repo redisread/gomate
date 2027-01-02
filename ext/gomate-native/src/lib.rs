@@ -71,12 +71,22 @@ pub struct MapLauncher;
 impl MapLauncher {
     /// Returns installed supported map providers. Android returns the system geo chooser entry.
     pub async fn available_maps() -> Result<Vec<String>, String> {
-        map::available_maps()
+        blocking(map::available_maps)
+            .await
+            .map_err(|err| format!("MapLauncher: task failed ({err})"))?
     }
 
     /// Opens the selected provider URL and reports whether the platform accepted it.
     pub async fn open(provider: String, url: String) -> Result<bool, String> {
-        map::open_map(provider, url)
+        #[cfg(target_os = "android")]
+        {
+            return map::open_map(provider, url).await;
+        }
+
+        #[cfg(not(target_os = "android"))]
+        blocking(move || map::open_map(provider, url))
+            .await
+            .map_err(|err| format!("MapLauncher: task failed ({err})"))?
     }
 }
 

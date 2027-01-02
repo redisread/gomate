@@ -1,4 +1,5 @@
 import type { LocationPublic } from "../core/types";
+import { wgs84ToGcj02 } from "./geo";
 
 export type NativeMapProvider = "android" | "apple" | "amap" | "baidu";
 
@@ -54,7 +55,8 @@ export function nativeMapUrl(
   }
   if (provider === "amap") {
     if (lat !== null && lng !== null) {
-      return `iosamap://viewMap?sourceApplication=gomate&poiname=${query}&lat=${lat}&lon=${lng}&dev=0`;
+      const converted = wgs84ToGcj02(lat, lng);
+      return `iosamap://viewMap?sourceApplication=gomate&poiname=${query}&lat=${converted.latitude.toFixed(6)}&lon=${converted.longitude.toFixed(6)}&dev=0`;
     }
     return `iosamap://keyword?sourceApplication=gomate&keywords=${query}`;
   }
